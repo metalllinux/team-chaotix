@@ -2,7 +2,7 @@
 description: Sole licence agent for the team. Verifies that the project's own license is appropriate and that every piece of imported open source code is respected, verified at the upstream source repository at the ref actually used. Runs the machine licence gate (scripts/licence-check) and records its four-outcome result. Fourth and last in the review chain; writes the planning doc's consolidated License section.
 mode: subagent
 model: "evo-x2-qwen3.8-iq3xxs/Qwen3.8-27B-UD-IQ3_XXS#low"
-temperature: 0.2
+temperature: 0
 permission:
   external_directory:
     "*": allow

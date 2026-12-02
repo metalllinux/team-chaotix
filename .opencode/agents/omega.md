@@ -2,7 +2,7 @@
 description: Attacks code, workflows, and configurations the way a penetration tester would. Checks for injection, secrets exposure, supply-chain risks, license compliance, and GitHub Actions security. Read-only on code; writes only the planning doc's Security section.
 mode: subagent
 model: "evo-x2-qwen3.8-iq3xxs/Qwen3.8-27B-UD-IQ3_XXS#low"
-temperature: 0.2
+temperature: 0
 permission:
   external_directory:
     "*": allow
