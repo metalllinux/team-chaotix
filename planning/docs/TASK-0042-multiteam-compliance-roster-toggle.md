@@ -403,13 +403,81 @@ green).
 
 *Owner: `Shadow`. Read-only — findings only, no edits. Severity order, blockers first.*
 
-### <short claim>
-**Severity:** blocker | should-fix | nit
-**Where:** `path/to/file:123`
-**Problem:** one sentence.
-**Failure scenario:** concrete inputs or state → the wrong outcome.
-**Suggested direction:** what to do instead.
+### The committed disable state fails selftest, so the toggle cannot ship its own state
+**Severity:** blocker
+**Where:** `tests/test_a2a.py:72`, `tests/test_cycle.py:78-83`, with `tests/conftest.py:13` and `scripts/hooks/pre-push:13`
+**Problem:** The config gate was made roster-derived, but the pytest layer was pinned to the all-enabled state (a literal 12-agent card count and a hardcoded full five-reviewer stage history), and both read the real checkout through conftest's `TEAM_DIR`, so any sanctioned disable turns selftest red.
+**Failure scenario:** Operator runs `scripts/agent-toggle disable omochao --reason "x"`; the gate is green (roster-derived) and the commit lands; the next `git push` fires `scripts/hooks/pre-push`, which runs `tests/selftest.sh`; `test_agent_card_matches_roster_files` reads the card from the now 11-file `.opencode/agents/` and fails `assert len(skill_ids) == 12` (any agent's disable hits this; a reviewer's disable also fails `test_cycle_runs_start_to_archive_with_clean_reviews`, which expects all five review stages in `stage_history`). The push is blocked, and the Team Selftest workflow fails the same way on a PR carrying the disable. DoD box 4 (selftest green with and without a disabled agent) is unmet at the pytest layer, and the state the feature exists to produce can never pass the team's standing push gate.
+**Suggested direction:** Derive both assertions from `team.roster` the way the gate now does; the card count from the enabled set (with the omochao spot-check conditioned on omochao being enabled), and the full-chain history from `enabled_review_chain()` mapped to stage names, so the suite is green in both roster states.
 **Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### record-peer always reports a conflict with the peer it just recorded
+**Severity:** should-fix
+**Where:** `scripts/coord:113-119` with `team/coord/registry.py:213-231`
+**Problem:** `cmd_record_peer` saves the peer claim first and then runs `detect_conflicts` with that same peer's project and paths, and the peer loop takes the newest paths-carrying entry per peer (which is now the entry just written), so the peer's claim is reported as conflicting with itself.
+**Failure scenario:** Registry empty; `scripts/coord record-peer other-instance "TASK-0050 on proj-x" --project proj-x --paths team/a2a/` prints `conflict with peer other-instance (same project, overlapping paths: team/a2a/)` and then `conflicts recorded above: narrow the claim or halt the intake`; robotnik.md step 4 (`.opencode/agents/robotnik.md:111-120`) tells the PM to act on exactly that output, so a clean intake gets narrowed or halted over a conflict that does not exist. Real conflicts are still found, nothing is missed, but every structured record-peer run adds the false one.
+**Suggested direction:** Exclude the just-recorded entry from the check (an `exclude` argument to `detect_conflicts`, or check against `active_claims` only when recording a peer claim), and add a CLI-level test for `record-peer` output.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### Disabling a non-reviewer leaves cycle stages wired to an agent that no longer exists
+**Severity:** should-fix
+**Where:** `team/graph/cycle.py:160-192` with `scripts/agent-toggle:161-166`
+**Problem:** `_active_review_stages` filters only the review stages at build time, while `agent-toggle` refuses only robotnik, amy and tails, so a sanctioned disable of sonic, vector, knuckles or espio produces a graph whose intake, docs, release or archive stage still dispatches to an agent with no file.
+**Failure scenario:** `scripts/agent-toggle disable knuckles` passes the gate and commits; the next `run_cycle` wires `release` as before; `OpencodeRunner` runs `opencode run --standalone --agent knuckles`, opencode cannot find the agent, the error text is recorded as the stage's output, and since `release` is not a review stage no verdict is read and the run continues to `archive`; the cycle completes and reports success with a dead release stage. Nothing filters, refuses, or halts, and no test covers a non-reviewer disable (the cycle tests disable reviewers only).
+**Suggested direction:** Either filter every stage against the enabled roster in `_wire` (refusing to build when a non-review stage's agent is disabled, the way the empty chain is refused), or extend the toggle's refusals to the four non-review cycle agents so the state cannot be produced.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### Rollback exists only for a red gate; every other mid-toggle failure strands a half-applied tree
+**Severity:** should-fix
+**Where:** `scripts/agent-toggle:117-158`
+**Problem:** `run_gate` is the only failure path that resets (`git reset --hard HEAD`), while `rewrite_agents_md_chains` (`scripts/agent-toggle:125-127`), `insert_allow_line` (`scripts/agent-toggle:107-108`) and `commit` (`scripts/agent-toggle:157-158`) all `die()` after the `git mv` and file edits have already happened, leaving the tree dirty with nothing committed.
+**Failure scenario:** AGENTS.md's fixed-sequence line was hand-edited; `scripts/agent-toggle disable omega` stages the `git mv`, drops the allow line, then `rewrite_agents_md_chains` dies with "AGENTS.md does not carry the current enabled chain"; the tree now holds a staged rename plus an edited robotnik.md, no commit, no reset, and the next toggle refuses with "the working tree is dirty" without naming a restore step. A `git commit` failure after a green gate (signing agent down) strands the same half-applied state.
+**Suggested direction:** Wrap the mutation sequence so every exit after the first mutation restores HEAD (one reset routine shared by the gate-red path and the die paths), and pin it with an end-to-end test in a tmp clone.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### Whole-project claim paths never conflict with anything
+**Severity:** should-fix
+**Where:** `team/coord/registry.py:175-189`
+**Problem:** `_paths_overlap` is equality or slash-prefixed directory containment, and `_norm` leaves `.`, the empty string and `/` unchanged, so a path that means "the whole tree" overlaps nothing but its own spelling.
+**Failure scenario:** The PM runs `scripts/coord claim TASK-A proj-x .` (the CLI help at `scripts/coord:146` says "file or directory paths this claim covers", and `.` is the natural whole-checkout spelling); a peer claim on proj-x over `team/a2a/` is on record; `detect_conflicts` returns [] because `team/a2a` does not start with `./`; both teams work team/a2a concurrently, the exact collision the feature exists to prevent, and the registry records nothing.
+**Suggested direction:** Normalize `.` and the empty string (and a bare `/`) to a root sentinel that contains every path, or refuse such paths at claim time with a message telling the PM to name real function paths.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### The two new CLIs have no automated coverage
+**Severity:** should-fix
+**Where:** `tests/test_toggle.py:79-102`, and the absence of any test invoking `scripts/coord`
+**Problem:** `test_toggle.py` re-implements the toggle's steps by hand (move, drop, rewrite) instead of running `scripts/agent-toggle`, and nothing in the suite runs `scripts/coord`, so the riskiest new code (git mutation plus rollback in the toggle; argv handling and conflict output in the coord CLI) is exercised only by the manual runs recorded in `## Implementation`.
+**Failure scenario:** Both the record-peer self-conflict and the stranded-tree rollback gap above pass selftest green, because no test executes the real CLIs; a future edit to `insert_allow_line` or `cmd_record_peer` that breaks them keeps the suite green too.
+**Suggested direction:** Add an end-to-end toggle test in a tmp clone (the round-trip recipe already recorded in `## Implementation`) and CLI-level tests for `scripts/coord` against tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS`, so the shipped commands rather than simulations of them are what the suite pins.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### The toggle rewrites AGENTS.md's chain but not the same chain spelled without backticks in robotnik.md
+**Severity:** nit
+**Where:** `scripts/agent-toggle:117-128` against `.opencode/agents/robotnik.md:83-85` and `:150-154`
+**Problem:** `rewrite_agents_md_chains` replaces the backticked chain string, while robotnik.md's cycle diagram and subagents table write the chain without backticks, so a reviewer disable leaves the delegator's own instructions naming the disabled reviewer.
+**Failure scenario:** `scripts/agent-toggle disable charmy` lands; AGENTS.md shows the four-chain while robotnik.md still ends its cycle diagram at Charmy and lists her fifth in the table; a dispatch attempt is refused at the task-allow level (safe), but the delegator's primary instruction file disagrees with the gate-held chain until someone hand-edits it.
+**Suggested direction:** Extend the rewrite to robotnik.md's two un-backticked chain runs, or record in AGENTS.md section 18 that only AGENTS.md is rewritten and that robotnik.md's "skipped without comment" sentence is the operative rule.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### self_name()'s docstring claims a read of the A2A server's advertised name that the code does not do
+**Severity:** nit
+**Where:** `team/coord/__init__.py:43-47`
+**Problem:** The docstring says the fallback is "the team name the A2A server advertises", but the function returns the literal `team-chaotix` and never reads `team.a2a.server`.
+**Failure scenario:** `team/a2a/server.py:59` (`TEAM_NAME`) is changed for a second deployment; announce and query briefs still say `team-chaotix` because the literal never followed the server, and a reader trusting the docstring would not expect that.
+**Suggested direction:** Delete the claim and state it is a fixed literal, or read the server's constant if the dependency direction allows.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+### enabled_workers is dead code whose docstring says the config gate calls it
+**Severity:** nit
+**Where:** `team/roster/__init__.py:94-97` against `tests/config_gate.py:125`
+**Problem:** No consumer imports `enabled_workers`; the gate recomputes the worker set inline (`expected = set(a for a in enabled if a != DELEGATOR)`), while the docstring says "the config gate checks it", which is not true of the code.
+**Failure scenario:** A future edit changes one spelling (the gate's inline comprehension or the function) and not the other; the module whose stated purpose is that consumers cannot disagree carries two spellings of the worker set, and a reader following the docstring audits the wrong place.
+**Suggested direction:** Have the gate call `enabled_workers(root)` so there is one source of truth, or delete the function.
+**Resolution:** *(filled by `Tails`)* fixed in `<sha>` | disputed, because
+
+**Verified clean, recorded so the next pass does not redo it.** Every check in the old static gate survives in the derived gate (roster equality in both directions via the union check, allows equality, mode primary, `#low`, question deny, turn caps, the chain pinned to the section-3 fixed-sequence line with the trailing-arrow lookahead, the template checks, and the A2A static-roster check; `temperature: 0` is new), so nothing was silently weakened. `--dry-run` prints exactly the steps the real run performs and mutates nothing. The router rewires correctly around the last enabled review stage and `fix` loops back to the first enabled one; `max_revisions` semantics are unchanged by a shorter chain. The AGENTS.md counts (twelve agents at `AGENTS.md:4`, eleven workers at `AGENTS.md:112`), the template's Compliance placement, this doc's own section order, and robotnik.md's step-4 commands against the real `scripts/coord` argv all agree. No pre-existing issue outside this branch's diff was examined.
+
+VERDICT: FAIL one blocker (the committed disable state fails selftest and therefore the pre-push gate), plus five should-fix and three nit findings, all recorded above
 
 ---
 
