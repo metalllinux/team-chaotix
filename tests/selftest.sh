@@ -50,7 +50,8 @@ else
 fi
 
 # --- YAML parse -----------------------------------------------------------
-for f in $(find team .github planning \( -name "*.yml" -o -name "*.yaml" \) -not -path "*/node_modules/*" | sort) team/gateway/agentgateway.yaml.template; do
+for f in $(find team .github planning \( -name "*.yml" -o -name "*.yaml" \) -not -path "*/node_modules/*" | sort) \
+  team/gateway/agentgateway.yaml.template team/coord/peers.yaml.template; do
   python3 -c "import yaml,sys; yaml.safe_load(open('$f'))" || fail "yaml: $f"
   PASS
 done
