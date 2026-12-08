@@ -73,10 +73,12 @@ def test_cycle_runs_start_to_archive_with_clean_reviews(tmp_path, monkeypatch):
     assert final["stage"] == "archive"
     assert final["halted"] is False
     assert final["attempts"] == 0
-    # The whole cycle, in order, no revisits.
+    # The whole cycle, in order, no revisits. All five reviewers are
+    # enabled in the real tree, so the chain runs in full.
     assert final["stage_history"] == [
         "intake", "plan", "implement",
-        "review_shadow", "review_omega", "review_big", "review_charmy",
+        "review_shadow", "review_omega", "review_omochao",
+        "review_big", "review_charmy",
         "docs", "release", "archive",
     ]
     # langchain-core messages: the first message is the task brief, and
