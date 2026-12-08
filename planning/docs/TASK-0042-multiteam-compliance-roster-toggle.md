@@ -263,19 +263,104 @@ was ever committed.
 
 **Alternatives considered**
 
-### Problem: <what needed solving>
-**Option A — <approach>** · How: · Pros: · Cons:
-**Option B — <approach>** · How: · Pros: · Cons:
-**Chosen:** , because .
-**Competing priorities:** what was traded away, explicitly.
+### Problem: where the KNOWN roster constant lives (WI-1)
+**Option A — a second KNOWN list inside tests/config_gate.py** · How: copy the constant into the
+gate so it stays standalone · Pros: the gate runs with no repo-root import path fiddling · Cons:
+two lists to keep in lockstep; the plan's "three places" becomes four and the gate can disagree
+with `team/roster/`, which the cycle graph and `scripts/agent-toggle` also read
+**Option B — one canonical constant in `team/roster/`, imported by the gate** · How: the gate
+puts its own repo root on `sys.path` and imports `KNOWN_ROSTER`/`REVIEW_CHAIN` from
+`team.roster` · Pros: one list; gate, graph, and toggle cannot disagree; a roster change lands
+in two places (roster module + state.py) instead of three · Cons: the gate is no longer
+import-free (stdlib-only import, still self-contained as a script)
+**Chosen:** B, because every roster consumer sharing one constant is the point of the derived
+gate. The plan's "the `tests/config_gate.py` KNOWN constants" is satisfied by the import: the
+gate's constants are `team.roster`'s.
+**Competing priorities:** a slightly less standalone gate traded for one source of truth.
+
+### Problem: making the gate testable against case trees (WI-1)
+**Option A — a --root flag on the gate** · How: argparse in the gate · Pros: explicit · Cons:
+every caller changes; the selftest invocation and the toggle would both need the flag, and a
+bare `python3 tests/config_gate.py` would silently check a default
+**Option B — the gate root resolves from `TEAM_DIR`, like `team/roster` and the A2A server** ·
+How: root = TEAM_DIR when set, else the gate file's own repo root; case-tree tests pass the env
+var to a gate subprocess · Pros: one convention across the whole platform; the real-tree default
+is unchanged; the toggle pins TEAM_DIR explicitly so an operator-exported value cannot misdirect
+it · Cons: the gate's target is env-dependent, so the toggle must set the env deliberately
+(accepted and done)
+**Chosen:** B. The tmp-tree tests in `tests/test_toggle.py` run the gate as a subprocess with
+TEAM_DIR, the TASK-0041 case-tree method with a minimal input set (both agents directories,
+AGENTS.md, the planning template, team/a2a/server.py).
+**Competing priorities:** uniform env convention over per-tool flags.
+
+### Problem: how the toggle rewrites the AGENTS.md chain (WI-2)
+**Option A — line-targeted rewrites of the two named constructs** · How: edit only the
+section-3 fixed-sequence line and the section-18 parenthetical, as the plan names them · Pros:
+exactly the plan's letter · Cons: the section-3 single-chain line (`Amy` → `Tails` → ... →
+`Charmy`) would still name a disabled reviewer, doc drift inside the same section the plan
+targets
+**Option B — whole-file replace of the backticked chain string** · How: compute the old and new
+chain from `team.roster`, assert the old string is present (a missing string is drift and the
+toggle refuses), replace every occurrence · Pros: hits all three chain lines (fixed-sequence,
+single-chain, section-18 parenthetical) with no line-parsing fragility; missing-chain is
+fail-closed · Cons: one more construct than the plan names, recorded here
+**Chosen:** B. The rewrite covers the third line deliberately; the plan's intent ("AGENTS.md
+shows the enabled chain") is served and the gate anchors the fixed-sequence line as before.
+**Competing priorities:** plan-letter fidelity vs. doc consistency; consistency won, recorded.
+
+### Problem: cycle-graph filtering (WI-2)
+**Option A — filter stages inside `state.py`** · How: compute the active stages in the constants
+module · Pros: one place · Cons: the constants module would read the roster at import time, so
+TEAM_DIR set later (per test) would not retarget it
+**Option B — filter at graph build in `cycle.py` (`_active_review_stages`)** · How:
+`REVIEW_STAGES` filtered to the enabled roster once per `_wire()` call, env read at call time ·
+Pros: `state.py` keeps the full constants exactly as the plan directs; a checkpointer-resumed
+graph rebuilds from the current roster (the recorded limitation, visible in one function) ·
+Cons: the wiring function gains a roster dependency
+**Chosen:** B. An empty chain raises a named ValueError; `scripts/agent-toggle` refuses to
+produce that state, so the error names an operator fix rather than a code path.
+**Competing priorities:** import-time simplicity vs. call-time retargetability for tests.
 
 **Changes**
 
 | File | What changed |
 |---|---|
-| | |
+| `team/roster/__init__.py` | new: enabled/disabled/known sets, fixed review order, `TEAM_DIR`-aware, stdlib only, `chain_str` shared by gate and toggle |
+| `tests/config_gate.py` | derived roster (union = KNOWN exactly), robotnik allows = enabled workers exactly, AGENTS.md chain = enabled chain in fixed order, worker-shape checks in both directories (temperature 0 added), static Compliance doc-contract and template checks |
+| `tests/test_toggle.py` | new: case-tree gate simulations (unchanged tree, worker/reviewer/omochao disables pass; unknown, missing, chain drift, dead allow exit 1) plus the omochao cycle omission |
+| `scripts/agent-toggle` | new: enable/disable with git mv, allow-line edit, AGENTS.md chain rewrite, gate-before-commit (fail-closed reset), refusals, `--dry-run`, `--reason` in the commit body |
+| `team/graph/cycle.py` | review chain filtered from the enabled roster at graph build time |
+| `tests/test_cycle.py` | five-stage histories, reviewer set derived from state constants, disabled-reviewer tmp-tree test |
+| `tests/test_a2a.py` | card 12 skills, omochao spot-check |
+| `.opencode/agents/omochao.md` | new: compliance reviewer, exact worker shape, VERDICT contract, data-inventory discipline |
+| `.opencode/agents/robotnik.md` | omochao allow line, chain row, five-angle cycle block |
+| `.opencode/agents/{charmy,omega,tails}.md` | chain-position prose corrected (Charmy fifth and last) |
+| `team/graph/state.py` | `review_omochao` between `review_omega` and `review_big` in STAGES/REVIEW_STAGES/STAGE_AGENT |
+| `AGENTS.md` | twelve-agent counts, doc contract + five-chain in section 3, section-9 Charmy-fifth + compliance-ownership paragraph, section-18 roster/toggle documentation |
+| `planning/templates/planning-doc.md` | `## Compliance (Omochao)` between Security and License, DoD item |
 
-**Checks run:** compile · linter · harness
+Commits (D1, one per work item, all GPG-signed on the feature branch):
+`6348ae3` WI-1, `62ebe89` WI-2, `3341432` WI-3, `ce05bce` WI-4, `5a6a5d7` WI-5.
+
+**Verified beyond the plan's letter (recorded):**
+- opencode's loader does not read `.opencode/agents.disabled/`: the documented agent locations
+  are `.opencode/agents/<name>.md` and `~/.config/opencode/agents/<name>.md` only (fetched
+  from https://opencode.ai/docs/agents/ on 2026-12-08; "Locations" section; nested paths under
+  `.opencode/agents/` become agent IDs, a sibling directory is not a load path). The disabled
+  directory stays where the plan put it; no relocation needed. Not verified against loader
+  source, only the published docs.
+- The toggle also rewrites the section-3 single-chain line (see the alternative above); the
+  plan named two constructs, the implementation covers three so AGENTS.md cannot disagree with
+  itself mid-disable.
+
+**Checks run:** selftest 65 checks, 37 tests, fully green (baseline 55/28, only growing) ·
+`python3 tests/config_gate.py` exit 0 on the 12-agent tree · toggle round trip in a
+`git clone --no-local` tmp clone: `disable omochao --reason "D1 round-trip verification"` gate
+green (11 enabled, 1 disabled) then `enable omochao` gate green (12 enabled, 0 disabled),
+tree restored exactly (0 porcelain changes, 0 diff against the pre-round-trip commit), both
+commits GPG-verified · `scripts/agent-toggle disable omega --dry-run` and the four refusals
+(omochao-before-WI-3, amy, robotnik, unknown) behave as designed · commit signatures verified
+with `git verify-commit` on all five WI commits.
 
 ---
 
