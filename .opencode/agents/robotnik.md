@@ -108,7 +108,17 @@ classifies it and creates the planning doc. When the task completes, `Knuckles` 
 1. Create `planning/docs/TASK-XXXX-<slug>.md` from `planning/templates/planning-doc.md`.
 2. Write `## Definition of Done` yourself.
 3. Add a row to `planning/TASKS.md`.
-4. Dispatch `Amy`.
+4. Multi-team coordination (AGENTS.md section 15), before `Amy` is dispatched:
+   `scripts/coord claim <TASK-XXXX> <project> <function-paths...>` in the local registry,
+   `scripts/coord announce <TASK-XXXX>` to the configured peers, `scripts/coord query`, and
+   record the peer activity and any conflicts into the planning doc's `## Status`. A conflict
+   (same project plus overlapping function paths) is resolved by claiming only the
+   non-overlapping remainder, or halting that intake and recording it for the operator; the
+   operator is never asked a question. Incoming peer claims arrive as A2A tasks to `@robotnik`:
+   record each with `scripts/coord record-peer <peer> "<summary>"`, adding `--project`/`--paths`
+   when the peer named them so conflict detection sees the claim. Zero configured peers leaves
+   this flow identical to today.
+5. Dispatch `Amy`.
 
 One task, one planning doc, one isolated context.
 

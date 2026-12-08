@@ -464,6 +464,35 @@ machine or VM). Inside one instance, agents still communicate through the planni
 (section 2): one inference slot, sequential. The gateway is the team's single entry and exit
 point for model and agent traffic.
 
+### Multi-team coordination
+
+Several Team Chaotix instances can work different functions of one shared project (TASK-0042).
+Coordination is awareness only and rides the A2A surface above with no new service:
+
+- **Peers file** (machine-local, rendered from the in-repo `team/coord/peers.yaml.template`
+  into `~/.config/team-chaotix/coordination/peers.yaml`, overridable with `TEAM_COORD_PEERS`):
+  one entry per peer instance, a name plus its A2A base URL. An absent or empty file is this
+  team's default state, zero peers, and every peer exchange is a no-op: exactly single-team
+  operation.
+- **Registry** (machine-local JSON at `.runs/coordination/registry.json` inside this checkout,
+  overridable with `TEAM_COORD_DIR`, never committed): this instance's claims (task id,
+  project, function/scope paths, state) and the peer activity it has observed. Claims carry a
+  state field the PM sets at task close.
+- **Protocol** (`team/coord/`, `scripts/coord`): at task intake the PM claims the task's
+  project and function paths in the registry, announces the claim to the configured peers, and
+  queries them, recording peer activity and conflicts into the planning doc's `## Status`
+  before dispatching the planner. Every exchange is an ordinary A2A task addressed to the
+  peer's `@robotnik` over the JSON-RPC surface above, and costs the peer one robotnik session
+  on its single inference slot; the local side of every exchange is plain python with no model
+  call. An unreachable or unconfigured peer is recorded in the registry and never blocks a
+  task. Incoming peer claims reach this instance as A2A tasks to its own `@robotnik` and are
+  recorded with `scripts/coord record-peer`. A conflict is same project plus overlapping
+  function paths; the PM narrows the claim to the non-overlapping remainder or halts that
+  intake, recording it for the operator.
+- **Deferred, named not planned:** a model-free registry read over A2A (for when exchange
+  volume justifies it), automatic peer discovery, arbitration beyond recording, and
+  stale-claim reaping.
+
 ---
 
 ## 16. agentsmd — AGENTS.md stays current
