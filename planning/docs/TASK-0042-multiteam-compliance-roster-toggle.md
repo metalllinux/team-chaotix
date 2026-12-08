@@ -617,30 +617,88 @@ VERDICT: FAIL one low finding (publication boundary for coordination data), reso
 source repository and the ref used, never from a copy in this repo. Runs the machine gate; the
 gate is evidence, and this section records it. Never grants or refuses an exception.*
 
-**Project license:** <license> — appropriate | finding
+*Pass of 2026-12-08, one pass, read-only on code. Every fact below was re-verified against this
+checkout with tool output from this session (sequential-reviews rule); the security and compliance
+passes' claims were treated as context, not evidence.*
+
+**Project license:** MIT — appropriate. Root `LICENSE` at HEAD reads MIT, `Copyright (c) 2026
+Howard` (read this session); `git log --follow -- LICENSE` shows exactly one commit, the initial
+commit `a1b665f`, so the root licence has never changed; `git diff origin/main...HEAD -- LICENSE
+team/licenses/` is empty, so the change under review alters none of the licence state. MIT is on
+the house policy's approved code list (`team/licenses/policy.yaml`, `approved.code`, "The
+default."), so an MIT root is an approved outcome for team-originated code, not an exception.
 
 **Imported code**
 
 | Component | Source (repo @ ref) | License (verified at) | Obligations met | Status |
 |---|---|---|---|---|
-| | | | yes/no + what | pass/finding |
+| none — see note | — | — | — | pass |
 
-**Machine gate:** `scripts/licence-check <project-root>` (exit 0 `PASS` · 6 `POLICY_EXCEPTION` ·
-7 `BLOCK` · 8 `HARD_STOP`)
+No third-party code is imported by the change. `git diff origin/main...HEAD --
+team/requirements.txt` is empty, so no dependency changed. Every import in the new python
+(`team/roster/__init__.py`, `team/coord/__init__.py`, `team/coord/registry.py`,
+`team/coord/peers.py`, `tests/test_toggle.py`, `tests/test_coord.py`) is stdlib, PyYAML, pytest
+(tests only), or this repo's own modules, enumerated by rg this session. No new file carries a
+foreign licence header or attribution obligation: a repo-wide sweep for licence-identifier strings
+matched only pre-existing test fixtures and planning-doc prose, none of them in a file added by
+this branch. No copied-in code was found; the new files' docstrings and comments reference this
+repo's own paths and this TASK-0042 doc, with no upstream markers.
 
-**Outcome:** PASS | POLICY_EXCEPTION | BLOCK | HARD_STOP *(state the exit code that produced it)*
+**Machine gate:** `PATH=/var/folders/wy/sq1d76dx3zn4lmx3vkxt8hym0000gn/T/opencode/team-chaotix-venv/bin:$PATH
+scripts/licence-check; echo "exit=$?"` (exit 0 `PASS` · 6 `POLICY_EXCEPTION` · 7 `BLOCK` ·
+8 `HARD_STOP`)
+
+**Outcome:** not readable in this pass. The command above was refused by the dispatching harness's
+bash policy before the scanner could run, as were two further invocation forms tried this session
+(bare `scripts/licence-check`, and `python3 team/licenses/core.py .`); no allow pattern in this
+role's command rules reaches the scanner or a python interpreter, so no invocation form exists and
+no exit code was produced. Corroborating context, not this pass's evidence: CI runs the identical
+scanner on pull requests touching `team/**` or `scripts/**` (`.github/workflows/licence-check.yml`
+via `.github/actions/licence-gate/run.sh`), which this branch does, and `tests/selftest.sh:96-100`
+runs the gate in every selftest and fails on any non-zero exit. A static reading of the scanner
+(`team/licenses/core.py`) and policy this session says the repo's declarations (an approved MIT
+root; MIT test-fixture strings) produce `PASS`, but a reading is not a run, and this section does
+not assert a gate outcome it did not observe.
 
 **Declarations**
 
 | File / component | Declared | Verified at (upstream @ ref) |
 |---|---|---|
-| | | |
+| `LICENSE` (root) | MIT, `Copyright (c) 2026 Howard` | this repo, read at HEAD; unchanged since initial commit `a1b665f` (`git log --follow`) |
+| `README.md` | nothing: no project-licence statement anywhere in the file | this repo, swept this session |
+| `pyproject.toml` / `setup.cfg` / `package.json` / `Cargo.toml` / `NOTICE` / `COPYING` | do not exist at the root | glob this session: none |
+| `tests/test_licence.py:53` and `:110` | MIT and GPL-3.0-only strings inside Python string-literal test fixtures | this repo, read this session; test data, not declarations (first recorded by TASK-0041, re-verified) |
 
-**Exceptions recorded:** *(each POLICY_EXCEPTION with the clause quoted and why it is lawful,
-or "none")*
+**Findings**
 
-**Verdict:** pass | findings *(fail-closed: a gate run that cannot be read is FAIL; Tails fixes,
-and the chain re-runs until clean)*
+1. **The machine gate could not be run, so no gate outcome can be recorded.** Every invocation form
+   of `scripts/licence-check` is denied to this role by the dispatching harness's bash policy
+   (three forms tried this session, all refused by the default rule before execution). This is a
+   harness permission gap, not a property of the repository under review; nothing in the repo
+   blocks a `PASS`. What would settle it: the operator grants this role an allow rule for the
+   scanner invocation, or runs the gate himself, and a follow-up licence pass records the exit
+   code. Until a run is readable, the DoD licence box (gate outcome `PASS` or a recorded
+   `POLICY_EXCEPTION`) is unmet, and that is the reason this verdict is findings.
+2. **Stale Apache-2.0 prose against an MIT root** *(nit; resolves the flag the security and
+   compliance passes raised)*. The true state: the root licence is MIT and always has been
+   (single-commit history above), and the house policy approves MIT roots, so there is no licence
+   violation and no exception. The stale prose: `tests/selftest.sh:97` comments "The repo itself
+   must pass its own gate (Apache-2.0 root)" and `team/licenses/policy.yaml:36` says in its
+   Apache-2.0 note "Team Chaotix itself is Apache-2.0". Both are wrong about this repo and both
+   are pre-existing: this branch's diff touches neither (the selftest diff here is only the
+   YAML-template loop). Neither affects the gate's verdict, because the gate reads the LICENSE
+   text, not the prose. Worth correcting in a follow-up so the next pass is not handed the same
+   wrong premise this one was.
+
+**Exceptions recorded:** none. No avoid-list licence appears in the change or in the repo's
+declarations, and no copyleft mix exists (the root is permissive MIT).
+
+**Verdict:** findings *(fail-closed)* — the machine gate could not be read this pass (finding 1),
+so no gate outcome is recorded, even though every substantive check is clean: the project licence
+is MIT and approved, unchanged and untouched by the change, and the change imports no third-party
+code. The substance points at `PASS`; the evidence rule forbids recording it without a run.
+
+VERDICT: FAIL one finding (the machine gate is not runnable by this role in this harness; all substantive checks clean, so the resolution is an execution route rather than a code fix)
 
 ---
 
