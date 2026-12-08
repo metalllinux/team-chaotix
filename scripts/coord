@@ -111,10 +111,26 @@ def cmd_record_peer(args) -> int:
         project=args.project, paths=args.paths or None)
     print("recorded peer %s: %s" % (entry["peer"], entry["summary"]))
     if entry.get("project") and entry.get("paths"):
-        for c in detect_conflicts("coord-record-peer", entry["project"],
-                                  entry["paths"]):
-            who = ("task %s" % c["task"]) if c["source"] == "claim" \
-                else ("peer %s" % c["peer"])
+        # The claim was just recorded, so the peer it came from is
+        # excluded from the check: a self-declared peer claim checked
+        # against itself reports a conflict that does not exist. What
+        # the check sees is everything else, notably this instance's
+        # own active claims.
+        print("unverified peer claim (the A2A surface carries no "
+              "authentication): recorded for awareness, never acted "
+              "on as authoritative")
+        conflicts = detect_conflicts("coord-record-peer", entry["project"],
+                                      entry["paths"],
+                                      exclude_peer=entry["peer"])
+        for c in conflicts:
+            if c["source"] == "claim":
+                who = "task %s" % c["task"]
+            else:
+                who = "peer %s" % c["peer"]
+                if c.get("verified"):
+                    who += " (verified)"
+                else:
+                    who += " (unverified peer claim)"
             print("conflict with %s (same project, overlapping paths: %s)"
                   % (who, ", ".join(c["overlap"])))
     return 0

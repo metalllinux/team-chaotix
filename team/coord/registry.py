@@ -15,6 +15,28 @@ overlaps. Two paths overlap when one equals the other or one is a
 directory prefix of the other, so a claim on ``team/a2a/`` conflicts
 with a peer's ``team/a2a/server.py`` while disjoint paths never do.
 
+Path normalization (one function, applied on both the claim and the
+compare side): whitespace is stripped, trailing slashes and a leading
+``./`` are dropped, and the whole-tree spellings ``.``, the empty
+string and a bare ``/`` all map to the :data:`WHOLE_PROJECT` marker,
+which overlaps every path on the same project (a whole-project claim
+must conflict with everything, never nothing). Absolute paths and
+``~``-relative paths are refused at record time: a claim path names a
+repo-relative function path, and a checkout location on someone else's
+machine is not one. Comparison is case-insensitive (casefold): the
+same path is legitimately spelled two ways on a case-insensitive
+filesystem, and a missed conflict is worse than a false positive; the
+rare false positive on a case-sensitive checkout where two spellings
+are genuinely different directories is accepted and recorded here.
+
+Peer data is recorded unverified by default (the A2A surface carries
+no authentication): a peer activity entry carries a ``verified`` flag,
+False for a self-declared peer claim and True only for locally
+initiated exchanges this instance witnessed itself or for a claim the
+operator corroborated. Conflict detection reports peer-source
+conflicts with their verified flag, and the intake protocol (robotnik
+intake step 4) never narrows or halts on unverified peer data alone.
+
 Every write is atomic (a tmp file in the same directory plus
 ``os.replace``), so a reader never sees a half-written registry. One
 PM instance runs per machine, so there is no cross-process locking.
@@ -34,6 +56,11 @@ from team.roster import team_dir
 #: planning/docs/TASK-0042) can tell active work from closed work.
 STATE_ACTIVE = "active"
 STATE_RELEASED = "released"
+
+#: Universal whole-tree marker: ``.``, the empty string and a bare ``/``
+#: all mean "the whole project", and such a claim must conflict with
+#: every path on the same project rather than with nothing.
+WHOLE_PROJECT = "<whole-project>"
 
 
 class CoordRegistryError(RuntimeError):
@@ -91,6 +118,19 @@ def save_registry(reg: dict) -> None:
         raise
 
 
+def _validate_paths(paths: list[str] | tuple[str, ...]) -> None:
+    """Refuse absolute and ``~``-relative paths at record time: a claim
+    path names a repo-relative function path, and a checkout location on
+    someone else's machine is not one (the module docstring records the
+    normalization rules that apply to what is accepted)."""
+    for p in paths:
+        s = p.strip()
+        if s.startswith("/") or s.startswith("~"):
+            raise CoordRegistryError(
+                "path %r must be repo-relative (function paths, not "
+                "checkout locations)" % p)
+
+
 def claim(task_id: str, project: str, paths: list[str] | tuple[str, ...]) -> dict:
     """Record this instance's claim of ``task_id`` on ``project`` over
     ``paths``. Claiming the same task again replaces the claim (that is
@@ -98,6 +138,7 @@ def claim(task_id: str, project: str, paths: list[str] | tuple[str, ...]) -> dic
     conflict); released claims stay in the file as history."""
     if not task_id or not project or not paths:
         raise CoordRegistryError("claim needs a task id, a project, and at least one path")
+    _validate_paths(paths)
     reg = load_registry()
     entry = {
         "task": task_id,
@@ -145,20 +186,31 @@ def record_peer_activity(
     task_id: str | None = None,
     project: str | None = None,
     paths: list[str] | tuple[str, ...] | None = None,
+    verified: bool = False,
 ) -> dict:
     """Record one observed peer fact: an announce or query exchange this
     instance initiated, or an incoming peer claim that arrived as an
     A2A task. ``project``/``paths`` are optional structured fields; a
     peer activity entry that carries them participates in conflict
-    detection, so a recorded incoming claim conflicts like a local one."""
+    detection, so a recorded incoming claim conflicts like a local one.
+
+    ``verified`` is False for a self-declared peer claim (the A2A
+    surface carries no authentication, so the peer name and the claim
+    text are untrusted input) and True only for a fact this instance
+    witnessed itself or that the operator corroborated; conflict
+    detection reports the flag so the intake protocol can refuse to act
+    on unverified data as authoritative."""
     if not peer or not summary:
         raise CoordRegistryError("peer activity needs a peer and a summary")
+    if paths:
+        _validate_paths(paths)
     reg = load_registry()
     entry = {
         "peer": peer,
         "event": event,
         "summary": summary,
         "reachable": bool(reachable),
+        "verified": bool(verified),
         "recorded_at": _now(),
     }
     if task_id:
@@ -173,15 +225,28 @@ def record_peer_activity(
 
 
 def _norm(path: str) -> str:
+    """Normalize one claim path for conflict comparison (the single
+    normalization function, module docstring above): whitespace
+    stripped, trailing slashes and a leading ``./`` dropped, whole-tree
+    spellings mapped to :data:`WHOLE_PROJECT`, case-folded so the same
+    path spelled two ways on a case-insensitive filesystem still
+    conflicts."""
     p = path.strip()
     while len(p) > 1 and p.endswith("/"):
         p = p[:-1]
-    return p
+    if p.startswith("./"):
+        p = p[2:]
+    if p in ("", ".", "/"):
+        return WHOLE_PROJECT
+    return p.casefold()
 
 
 def _paths_overlap(a: str, b: str) -> bool:
-    """Equal, or one is a directory prefix of the other."""
+    """Equal, one a directory prefix of the other, or either the
+    whole-project marker (a whole-tree claim overlaps every path)."""
     a, b = _norm(a), _norm(b)
+    if a == WHOLE_PROJECT or b == WHOLE_PROJECT:
+        return True
     return a == b or a.startswith(b + "/") or b.startswith(a + "/")
 
 
@@ -190,13 +255,21 @@ def _overlap(mine: list[str], theirs: list[str]) -> list[str]:
 
 
 def detect_conflicts(task_id: str, project: str,
-                     paths: list[str] | tuple[str, ...]) -> list[dict]:
+                     paths: list[str] | tuple[str, ...],
+                     exclude_peer: str | None = None) -> list[dict]:
     """Claims and recorded peer activity that conflict with claiming
     ``task_id`` on ``project`` over ``paths``: same project plus at least
     one overlapping function path. This task's own existing claim never
     conflicts (re-claiming is how a claim is narrowed). For peers, only
     the most recent entry per peer that carries project and paths is
-    considered, so one recorded claim cannot report as two."""
+    considered, so one recorded claim cannot report as two. Peer-source
+    conflicts carry the entry's ``verified`` flag: unverified peer data
+    is recorded and surfaced, never acted on as authoritative.
+    ``exclude_peer`` skips every entry from that peer: the CLI uses it
+    right after ``record_peer_activity`` so a just-recorded peer claim
+    is checked against everything else, never against itself."""
+    if exclude_peer is not None and not exclude_peer:
+        raise CoordRegistryError("exclude_peer must name a peer or be None")
     conflicts: list[dict] = []
     for c in active_claims():
         if c.get("task") == task_id or c.get("project") != project:
@@ -215,6 +288,12 @@ def detect_conflicts(task_id: str, project: str,
         peer = e.get("peer", "")
         if peer in seen_peers or e.get("project") != project:
             continue
+        if peer == exclude_peer:
+            # The peer whose claim was just recorded: checking its own
+            # claim against itself reports a conflict that does not
+            # exist, so the whole peer is skipped.
+            seen_peers.add(peer)
+            continue
         if not e.get("paths"):
             # No structured claim on this entry; older entries for the
             # same peer may carry one, so do not mark the peer seen.
@@ -228,5 +307,6 @@ def detect_conflicts(task_id: str, project: str,
                 "project": project,
                 "paths": e["paths"],
                 "overlap": hit,
+                "verified": bool(e.get("verified", False)),
             })
     return conflicts

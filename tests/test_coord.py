@@ -143,6 +143,88 @@ def test_recorded_peer_claim_conflicts_like_a_local_one(coord_env):
     assert detect_conflicts("TASK-9003", "proj-y", ["team/graph/"]) == []
 
 
+# --- path normalization (TASK-0042 fix round) -----------------------------
+
+
+def test_whole_tree_claim_conflicts_with_every_path(coord_env):
+    # The whole-tree spellings ("." and its siblings) normalize to one
+    # universal marker that overlaps every path on the same project, so
+    # a whole-project claim conflicts with everything, never nothing.
+    claim("TASK-9001", "proj-x", ["."])
+    hit = detect_conflicts("TASK-9002", "proj-x", ["team/a2a/server.py"])
+    assert len(hit) == 1
+    assert hit[0]["task"] == "TASK-9001"
+    # Both directions and both spellings: a whole-tree peer claim
+    # ("", the empty spelling) also conflicts with a narrower local one.
+    record_peer_activity("peer-a", "whole tree", project="proj-x", paths=[""])
+    hit = detect_conflicts("TASK-9003", "proj-x", ["team/graph/cycle.py"])
+    assert {c["source"] for c in hit} == {"claim", "peer"}
+    # Different project: no conflict, the marker is per project.
+    assert detect_conflicts("TASK-9004", "proj-y", ["team/graph/"]) == []
+
+
+def test_leading_dot_slash_and_case_variants_still_conflict(coord_env):
+    # "./"-prefixed and case-variant spellings are the same path for
+    # conflict purposes: compared case-folded, because the same path is
+    # legitimately spelled two ways on a case-insensitive filesystem and
+    # a missed conflict is worse than a rare false positive.
+    record_peer_activity("peer-a", "claims proj-x", project="proj-x",
+                         paths=["./Team/A2A/"])
+    hit = detect_conflicts("TASK-9002", "proj-x", ["team/a2a/server.py"])
+    assert len(hit) == 1
+    assert hit[0]["source"] == "peer"
+
+
+def test_absolute_and_home_paths_are_refused(coord_env):
+    # A claim path names a repo-relative function path; a checkout
+    # location on someone else's machine is not one, so it is refused
+    # at record time rather than silently conflicting with nothing.
+    with pytest.raises(CoordRegistryError):
+        claim("TASK-9001", "proj-x", ["/home/user/repo/team/a2a"])
+    with pytest.raises(CoordRegistryError):
+        claim("TASK-9002", "proj-x", ["~/repo/team/a2a"])
+    with pytest.raises(CoordRegistryError):
+        record_peer_activity("peer-a", "x", project="proj-x",
+                             paths=["/etc"])
+
+
+# --- unverified peer data (TASK-0042 fix round) ---------------------------
+
+
+def test_peer_claims_default_unverified_and_carry_the_flag(coord_env):
+    # The A2A surface carries no authentication, so a self-declared
+    # peer claim is recorded unverified and conflict detection reports
+    # the flag; only a corroborated claim (the operator's call) is
+    # verified.
+    e = record_peer_activity("peer-a", "claims TASK-8000 on proj-x",
+                             project="proj-x", paths=["team/a2a/"])
+    assert e["verified"] is False
+    hit = detect_conflicts("TASK-9002", "proj-x", ["team/a2a/server.py"])
+    assert hit[0]["verified"] is False
+    record_peer_activity("peer-b", "corroborated claim", project="proj-x",
+                         paths=["team/graph/"], verified=True)
+    hit = detect_conflicts("TASK-9003", "proj-x", ["team/graph/cycle.py"])
+    assert hit[0]["peer"] == "peer-b"
+    assert hit[0]["verified"] is True
+
+
+def test_detect_conflicts_excludes_a_named_peer(coord_env):
+    # The CLI records a peer claim and then checks conflicts against
+    # everything except that peer, so a just-recorded claim is never
+    # reported as conflicting with itself (TASK-0042 fix round).
+    record_peer_activity("peer-a", "claims proj-x", project="proj-x",
+                         paths=["team/a2a/"])
+    assert detect_conflicts("TASK-9002", "proj-x",
+                            ["team/a2a/server.py"]) != []
+    assert detect_conflicts("TASK-9002", "proj-x", ["team/a2a/server.py"],
+                            exclude_peer="peer-a") == []
+    # Another peer's claim still conflicts through the exclusion.
+    record_peer_activity("peer-b", "claims proj-x", project="proj-x",
+                         paths=["team/graph/"])
+    assert detect_conflicts("TASK-9003", "proj-x", ["team/graph/c.py"],
+                            exclude_peer="peer-a") != []
+
+
 # --- peers loader --------------------------------------------------------
 
 
@@ -182,6 +264,9 @@ def test_query_peers_reaches_peer_robotnik_and_records(coord_env, fake_peer):
     assert entries[0]["event"] == "query"
     assert entries[0]["reachable"] is True
     assert entries[0]["task_id"]
+    # Locally initiated and locally witnessed: verified by construction,
+    # unlike a self-declared incoming peer claim.
+    assert entries[0]["verified"] is True
     # The exchange is an ordinary A2A task addressed to the peer's
     # robotnik, carrying the query brief.
     agent, brief = fake_peer[0]

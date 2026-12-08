@@ -42,9 +42,16 @@ COORD_TIMEOUT = 10.0
 
 def self_name() -> str:
     """This instance's name in coordination exchanges:
-    ``TEAM_COORD_NAME`` when set, else the team name the A2A server
-    advertises."""
-    return os.environ.get("TEAM_COORD_NAME", "team-chaotix")
+    ``TEAM_COORD_NAME`` when set, else the A2A server's advertised team
+    name. The constant is imported lazily from
+    ``team.a2a.server.TEAM_NAME`` so a deployment that renames the team
+    changes the coordination name with it (and so importing this
+    package does not pull the whole HTTP server at import time)."""
+    env = os.environ.get("TEAM_COORD_NAME", "")
+    if env:
+        return env
+    from team.a2a.server import TEAM_NAME
+    return TEAM_NAME
 
 
 def _exchange(peer: dict[str, str], brief: str, event: str) -> dict:
@@ -54,11 +61,15 @@ def _exchange(peer: dict[str, str], brief: str, event: str) -> dict:
     client = A2AClient(peer["url"], timeout=COORD_TIMEOUT)
     try:
         task = client.send("robotnik", brief)
+        # Locally initiated and locally witnessed: the exchange entry is
+        # a fact about our own send, so it is verified by construction
+        # (unlike a self-declared incoming peer claim).
         return record_peer_activity(
             peer["name"],
             "%s sent (A2A task %s)" % (event, task.get("id", "?")),
             event=event,
             reachable=True,
+            verified=True,
             task_id=task.get("id"),
         )
     except Exception as e:  # unreachable peer is an observation, not an error
@@ -67,6 +78,7 @@ def _exchange(peer: dict[str, str], brief: str, event: str) -> dict:
             "%s unreachable: %s" % (event, e),
             event=event,
             reachable=False,
+            verified=True,
         )
 
 
