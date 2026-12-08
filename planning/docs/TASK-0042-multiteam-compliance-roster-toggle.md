@@ -587,6 +587,123 @@ commit recording this entry follows it; no code changes after `e05feab`).
 
 VERDICT: FAIL one blocker (the committed disable state fails selftest and therefore the pre-push gate), plus five should-fix and three nit findings, all recorded above
 
+**Re-run pass (Shadow, 2026-12-08, WI-9F fix round at branch tip `b04ce8b`, read-only).** Every
+prior finding above was re-verified against the code in this session, not against the fix-round
+report, and every Resolution line was checked against the commit it names. The originals above
+stand as written; this block records the verified state and the fix round's own new findings.
+
+- **Blocker (roster-derived card count and stage histories): verified resolved.**
+  `tests/test_a2a.py:79-93` derives the card from `enabled_agents()` with the roster union still
+  checked against `KNOWN_ROSTER` and the omochao spot-check conditioned on the roster;
+  `tests/test_cycle.py:38-54` (`expected_history`) derives every stage through `STAGE_AGENT`
+  against the enabled roster, and `e05feab`'s diff is exactly the residue the Resolution
+  describes (the final-stage assertion follows the derived history, `tests/test_cycle.py:106`).
+  Both roster states are pinned by the tmp-tree tests (`test_agent_card_shrinks_with_a_committed_disable`,
+  `test_disabled_non_reviewer_stage_is_skipped`,
+  `test_cycle_without_intake_or_post_review_stages_ends_cleanly`). No hardcoded 12-count or
+  five-stage history remains in the suite (the literal 11 in `tests/test_a2a.py:119` is inside a
+  test that itself parks omochao, so it is a derived count of the tree that test builds).
+- **record-peer self-conflict (should-fix): verified resolved.** `detect_conflicts` takes
+  `exclude_peer` and skips the whole peer (`team/coord/registry.py:257-312`), and
+  `scripts/coord`'s `cmd_record_peer` passes the peer it just recorded, so the check sees this
+  instance's own claims and other peers' claims only. Pinned by
+  `tests/test_cli.py::test_coord_cli_record_peer_reports_real_conflicts_not_itself` (the
+  self-conflict string asserted absent, the real one present) and
+  `tests/test_coord.py::test_detect_conflicts_excludes_a_named_peer`.
+- **Non-reviewer dead stages (should-fix): verified resolved.** `_active_stages`
+  (`team/graph/cycle.py:166-190`) filters every stage by the enabled agent at build
+  (intake/docs/release/archive included, verified against `STAGE_AGENT` in `team/graph/state.py`),
+  the router's continue target is the derived first post-review stage or END
+  (`cycle.py:252-256`), and the module docstring records the without-intake/without-tail
+  behaviour, matching the two pinning tests.
+- **Toggle rollback (should-fix): verified resolved.** The whole mutation sequence is wrapped
+  (`scripts/agent-toggle:337-374`), every `die` path and Ctrl-C runs the restore
+  (`restore`, `:235-267`: snapshot of the touched files, plain `git reset`, move back, parking-dir
+  cleanup), `git reset --hard` appears nowhere in the script (checked by search; only the
+  docstrings say it is gone), and the pre-commit porcelain re-check plus explicit-path commit
+  (`verify_touched_only`, `commit`) behave as the AGENTS.md section 18 text records. Pinned by
+  `tests/test_cli.py::test_toggle_rollback_restores_the_tree`.
+- **Whole-project claim paths (should-fix): verified resolved.** `WHOLE_PROJECT`
+  (`team/coord/registry.py:63`) with `_norm` mapping `.`, the empty string and a bare `/`
+  (`:227-241`) and `_paths_overlap` treating the marker as overlapping every path on the same
+  project (`:244-250`), pinned both directions by
+  `tests/test_coord.py::test_whole_tree_claim_conflicts_with_every_path`. One rarer spelling of
+  the same class survives; new finding N2 below.
+- **CLI subprocess tests (should-fix): verified resolved.** `tests/test_cli.py` runs both shipped
+  CLIs as subprocesses: `scripts/coord` against tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS` (no
+  machine-local state touched, no network) and `scripts/agent-toggle` inside a tmp
+  `git clone --no-local` (local transport, no network) with identity and `commit.gpgsign=false`
+  set inside the clone only, so signing is not needed and the real checkout's global config is
+  not modified. No leaks found; one machine-config portability gap remains, new finding N5 below.
+- **robotnik.md chain rewrites (nit): verified resolved.** `rewrite_robotnik_chains`
+  (`scripts/agent-toggle:155-168`) replaces the un-backticked diagram runs fail-closed, and both
+  runs the file carries (`robotnik.md:83` and `:85`) are covered by the one replace. `8a0a237`
+  de-drifted the rest as claimed: the dispatch prose points at AGENTS.md section 3
+  (`robotnik.md:93-94`), the subagents table carries no ordinals (`:157-161`). Pinned by the
+  round-trip test's `Omochao → Big` assertion.
+- **self_name docstring (nit): verified resolved.** `team/coord/__init__.py:43-54` lazily imports
+  `TEAM_NAME` from `team.a2a.server` (the constant exists, `team/a2a/server.py:59`), so the
+  docstring is true of the code.
+- **enabled_workers (nit): verified resolved.** The gate takes the expected worker set from
+  `team.roster.enabled_workers(root)` (`tests/config_gate.py:128`, landed in `aafffc3`), the only
+  spelling in the codebase, and the docstring is true of the code.
+
+New findings from the fix round's own code, severity order; all are nits, none blocks the merge
+conditions this section gates.
+
+### The roster module's spine comment claims intake cannot be filtered, which this round's own filtering falsifies
+**Severity:** nit
+**Where:** `team/roster/__init__.py:37-40` against `team/graph/state.py:52` and `team/graph/cycle.py:13-15`
+**Problem:** The `CYCLE_SPINE` comment says "intake -> plan -> implement -> fix are wired on them, so their stages cannot be filtered out of the graph. Never disableable", but intake's stage is wired on sonic (`STAGE_AGENT["intake"] = "sonic"`), sonic is disableable, and since `aafffc3` every stage is roster-filtered, so a disabled sonic removes the intake stage, exactly as `cycle.py`'s own docstring records ("a cycle without an intake stage starts at plan").
+**Failure scenario:** An operator reads the roster module to see what a disable of sonic does, concludes the intake stage "cannot be filtered out", and disables sonic; the cycle starts at plan, no intake ever runs, and the roster module's comment assures them that could not happen.
+**Suggested direction:** Correct the comment to name plan/implement/fix (the amy/tails stages) and record that intake is wired on sonic, whose disable skips the stage.
+**Resolution:** *(filled by `Tails`)*
+
+### `..` claims escape the whole-project mapping and conflict with nothing
+**Severity:** nit
+**Where:** `team/coord/registry.py:121-131` with `:227-241`
+**Problem:** `_validate_paths` refuses only absolute and `~`-prefixed paths, and `_norm` maps only the empty string, `.` and `/` to `WHOLE_PROJECT`, so a claim on `..` (or `../`) is accepted and normalizes to the literal `..`, which overlaps nothing but itself, the same failure class as the whole-tree finding above with a rarer spelling.
+**Failure scenario:** `scripts/coord claim TASK-A proj-x ..` records a claim the PM means as the whole checkout and prints "no conflicts in the local registry" while a peer claim on proj-x over `team/a2a/` is on record; both teams work the same paths and the registry records nothing.
+**Suggested direction:** Map `..`-rooted spellings to `WHOLE_PROJECT` or refuse them at record time with the same repo-relative message as absolute paths.
+**Resolution:** *(filled by `Tails`)*
+
+### The documented operator-corroboration route has no CLI surface, so a corroborated peer claim can never be recorded verified
+**Severity:** nit
+**Where:** `scripts/coord:107-136` against `team/coord/registry.py:197-202` and AGENTS.md section 15
+**Problem:** The registry's `verified` flag and AGENTS.md section 15 both describe operator corroboration as a route to a verified peer claim, but `cmd_record_peer` never passes `verified`, so every CLI-recorded peer claim lands `verified=False` and its conflicts always print "(unverified peer claim)".
+**Failure scenario:** The operator corroborates a peer's claim on proj-x and tells the PM to respect it; the PM records it with `scripts/coord record-peer`, the entry stays unverified, and per the intake protocol the PM still never narrows or halts on it, so the documented "operator's call" outcome is reachable only as `## Status` prose, never in the data the conflict check reads.
+**Suggested direction:** A `--corroborated` flag on record-peer used only on an explicit operator instruction, or a note in the registry docstring and section 15 that the corroborated state is library-only until such a flag exists.
+**Resolution:** *(filled by `Tails`)*
+
+### `_active_stages` silently drops any non-review stage placed inside the review span
+**Severity:** nit
+**Where:** `team/graph/cycle.py:183-190`
+**Problem:** The head/tail partition assigns every non-review stage to before or after the review span computed from `STAGES`; a non-review stage that `STAGES` ever positions inside the review span appears in neither list and vanishes from the graph even with its agent enabled, with no error. Not triggerable today (the review stages are contiguous in `STAGES`, verified), so this is a latent guard, not a live bug.
+**Failure scenario:** A future edit inserts a stage between `review_omega` and `review_omochao` in `team/graph/state.py`; `_active_stages` drops it, the cycle never runs it, and nothing fails or names the loss.
+**Suggested direction:** Fail closed on a non-review stage that lands inside the span (assert the partition covers `STAGES` minus the review stages), or splice each stage by its own position.
+**Resolution:** *(filled by `Tails`)*
+
+### The tmp-clone toggle tests inherit the machine's global git config beyond the three pinned keys
+**Severity:** nit
+**Where:** `tests/test_cli.py:101-119`
+**Problem:** `tmp_clone` pins `user.name`, `user.email` and `commit.gpgsign` inside the clone only, but every other global setting, notably `core.hooksPath`, is inherited, so the clone's commits run whatever global hooks the operator machine carries.
+**Failure scenario:** An operator machine with a global `core.hooksPath` whose pre-commit hook fails or prompts makes the toggle's commit die inside every tmp clone; the rollback test passes incidentally while the round-trip test goes red on that machine only, a machine-dependent flake. No network and no GPG dependence (verified: signing is disabled inside the clone and the clone is local transport).
+**Suggested direction:** Run the clone's git with `GIT_CONFIG_GLOBAL` pointed at an empty file (keeping the three pinned keys), so the tests depend on no machine state beyond git itself.
+**Resolution:** *(filled by `Tails`)*
+
+**Re-run verified clean beyond the findings.** The six WI-9F commits match the per-finding mapping
+in `## Implementation` (checked commit-by-commit against the file lists and the current code); the
+Resolution lines on all nine findings above are accurate as written, none overstates, and the
+finding 1 Resolution's account of the `aafffc3` residue and its `e05feab` fix matches the git
+history. `git reset --hard` is gone from the toggle; the snapshot/restore cannot touch files the
+toggle did not touch, and the unclosable same-path race is recorded in the script itself. The
+allow-line re-insertion regex matches robotnik.md's actual allow-line format and `WORKER_ORDER`
+matches the file's real order, so the enable round trip restores the file byte-exactly, as the
+round-trip test's empty-diff assertion pins. AGENTS.md sections 15 and 18 describe the shipped
+behaviour, not an intended one.
+
+VERDICT: PASS all nine prior findings verified resolved in the code at `b04ce8b`, every Resolution line accurate as written; five new findings, all nits, none a blocker or should-fix
+
 ---
 
 ## Security
