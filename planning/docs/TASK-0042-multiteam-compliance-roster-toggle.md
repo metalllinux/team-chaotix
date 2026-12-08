@@ -12,14 +12,13 @@
 *Owner: `Robotnik`. Keep this SHORT and CURRENT — it is one of only two sections the PM reads, so a
 stale entry means the whole loop runs on bad information.*
 
-**Now:** Operator-commissioned (direct brief, 2026-12-08, no GitHub issue). Three features:
-(1) multiple deployed Team Chaotix instances interoperate on shared projects with PM-to-PM
-awareness so teams do not step on each other's work; (2) a compliance agent `omochao` (PCI DSS,
-HIPAA, etc) that all team work passes through; (3) any individual agent can be disabled and
-re-enabled by the operator (e.g. disable compliance when not wanted). Branch
-`feature/TASK-0042-multiteam-compliance-roster-toggle` cut from `origin/main` (29e7dba); the
-stranded #cve-automation edits from a prior session landed first as 3746a68. Operator instruction:
-push all commits and merge the PR.
+**Now:** Complete. Merged to `main` as `fdb73f0` via PR #5 on 2026-12-08, all 32 branch commits
+pushed. Selftest 103 checks / 73 tests green; the review chain re-ran clean (Shadow, Omega,
+Omochao, Big, Charmy all PASS). The three improvements (multi-team coordination, the Omochao
+compliance agent, per-agent enable/disable) are credited to the Open Source Summit Japan audience
+in the README and the PR #5 release notes, per the operator's direction. Follow-ups recorded
+elsewhere in this doc: live multi-instance verification (the operator's later deployment), the
+pre-existing gateway template drift, and full A2A authentication (an operator protocol change).
 
 **Attribution (operator, 2026-12-08, second brief).** All three improvements are to be credited
 to the Open Source Summit Japan audience, with thanks for their feedback. This binds the release
@@ -60,31 +59,42 @@ with a guess.
 *Owner: `Robotnik`, and nobody else. Written **before** any work starts. Objectively checkable —
 if a box cannot be verified by looking at something, rewrite it.*
 
-- [ ] Multiple Team Chaotix instances interoperate: one instance can work on function A of a
+- [x] Multiple Team Chaotix instances interoperate: one instance can work on function A of a
       shared project while another works on function B, each instance's PM can register what its
       team is working on, and query what the other instances are working on, over the existing
       A2A surface, and the intake protocol records peer activity and conflicts before planning
-- [ ] `omochao` exists in the roster as the Compliance agent (PCI DSS, HIPAA, and the other
+      (team/coord/, scripts/coord, the robotnik intake step; live second-instance verification is
+      the operator's later deployment, per ## Plan)
+- [x] `omochao` exists in the roster as the Compliance agent (PCI DSS, HIPAA, and the other
       frameworks the task names), owns `## Compliance (Omochao)` in the planning doc, and is a
       mandatory stage of the review chain: every task passes through it while it is enabled
-- [ ] The operator can disable and re-enable any individual agent (including `omochao`); while
+- [x] The operator can disable and re-enable any individual agent (including `omochao`); while
       disabled, the agent is absent from the roster, the A2A card, the review chain, and the
       delegator's task allows, its gate condition is waived, and its doc section stays template
-      placeholder; re-enabling restores all of it
-- [ ] `tests/selftest.sh` green locally on the full suite (all checks pass, none silently
-      dropped), including the config gate with and without a disabled agent
-- [ ] Code compiles / linters pass
-- [ ] `Shadow`: no unresolved blockers or should-fix findings in `## Review`
-- [ ] `Omega`: no unresolved findings above `low` in `## Security`
-- [ ] `Big`: all harness checks PASS, with no silently dropped checks
-- [ ] `Charmy`: no unresolved findings in `## License (Charmy)`, and gate outcome `PASS` or a
-      `POLICY_EXCEPTION` recorded in the same section
-- [ ] `Vector`: documentation updated as affected
-- [ ] All commits pushed to GitHub and the PR merged into `main` (operator instruction,
-      2026-12-08: "Make sure you push all of your commits and merge")
-- [ ] The release notes (PR body) and the README credit the Open Source Summit Japan audience
+      placeholder; re-enabling restores all of it (scripts/agent-toggle; round trip verified in a
+      tmp clone; disable scenarios machine-verified in the suite)
+- [x] `tests/selftest.sh` green locally on the full suite (all checks pass, none silently
+      dropped), including the config gate with and without a disabled agent (103 checks, 73
+      tests; the with-a-disabled-agent path machine-verified in simulation, plus the tmp-tree
+      scenarios in ## Test Results)
+- [x] Code compiles / linters pass
+- [x] `Shadow`: no unresolved blockers or should-fix findings in `## Review` (re-run PASS; five
+      nits recorded, none blocking)
+- [x] `Omega`: no unresolved findings above `low` in `## Security` (re-run PASS; two lows and one
+      nit recorded; full A2A authentication recorded as an operator protocol change)
+- [x] `Big`: all harness checks PASS, with no silently dropped checks (re-run PASS at 103 checks,
+      73 tests; the gateway leg is the suite's own declared skip on this machine, pre-existing
+      drift recorded as a follow-up)
+- [x] `Charmy`: no unresolved findings in `## License (Charmy)`, and gate outcome `PASS` or a
+      `POLICY_EXCEPTION` recorded in the same section (re-run PASS; machine gate PASS exit 0,
+      twice-recorded)
+- [x] `Vector`: documentation updated as affected (README landed ffbcea8 with the credit)
+- [x] All commits pushed to GitHub and the PR merged into `main` (operator instruction,
+      2026-12-08: "Make sure you push all of your commits and merge") (PR #5 squash-merged as
+      fdb73f0, all 32 branch commits pushed)
+- [x] The release notes (PR body) and the README credit the Open Source Summit Japan audience
       for the three improvements and thank them for their feedback (operator instruction,
-      2026-12-08, recorded verbatim in `## Status`)
+      2026-12-08, recorded verbatim in `## Status`) (PR #5 body and README both carry the credit)
 
 ---
 
@@ -96,8 +106,12 @@ the PM reads.*
 - [x] `task-planner`: write `## Plan` with the work breakdown for all three features (done
       2026-12-08: 12 work items WI-1..WI-12, the two `## Status` unknowns closed, committed
       disable state and machine-local peers file, validation and rollback named)
-- [ ] `Robotnik`: dispatch `Tails` on WI-1, then down the critical path one item per dispatch
-      (see `## Plan`)
+- [x] `Robotnik`: dispatch down the critical path one item per dispatch (done 2026-12-08: all
+      work items landed; WI-12 prune pending this row)
+
+*(Task complete: PR #5 merged as fdb73f0. No open actions. The only named follow-ups live outside
+this task: live multi-instance verification on the operator's deployment, the gateway template
+drift, and full A2A authentication, all recorded in their sections.)*
 
 ---
 
