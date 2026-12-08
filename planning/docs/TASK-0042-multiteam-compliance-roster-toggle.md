@@ -1188,11 +1188,31 @@ Machine-verified and human: every row in the table above is machine-verified fro
 
 | File | Sections touched | What changed |
 |---|---|---|
-| `README.md` | | |
-| `CHANGELOG.md` | | |
+| `README.md` | Architecture (12-agent count, Omochao in the delegation diagram, the OSS Summit Japan credit paragraph), Agent catalogue (Omochao row, Charmy row now fifth and last, Omochao added to the read-only-in-practice pattern), How it works step 5 (five-reviewer chain), Team platform (`team/roster/` and `team/coord/` rows added, the review chain in the `team/graph/` row now Shadow, Omega, Omochao, Big, Charmy), Multi-team coordination (new section), Enabling and disabling agents (new section), License compliance (Charmy fifth and last, Omochao bullet), Repository structure (12 agent files, the `agents.disabled/` line, `agent-toggle`/`coord`/`licence-check` in the scripts entries) | The README now describes the twelve-agent roster, the five-reviewer chain, the two new platform packages and operator CLIs, and the toggle's committed state, gate-before-commit, refusals, and waivers. The OSS Summit Japan credit (operator direction, 2026-12-08, verbatim in `## Status`) is one paragraph in Architecture naming all three improvements, the Omochao compliance stage, multi-team coordination, and per-agent enable/disable, and thanking the audience for the feedback that shaped them. Every claim was verified against the tree this pass: `team/roster/__init__.py` (KNOWN_ROSTER 12, REVIEW_CHAIN shadow→omega→omochao→big→charmy), `scripts/agent-toggle` and `scripts/coord` docstrings (usage, subcommands, refusals, restore behaviour), `team/coord/peers.yaml.template` (rendered path, entry shape), `.opencode/agents/omochao.md` (frameworks, chain position, section ownership), `team/a2a/server.py` (card generated from `.opencode/agents/`), and AGENTS.md sections 3, 9, 15, 18 |
+| `CHANGELOG.md` | none | No CHANGELOG.md exists in this repo (checked this pass), so there is no changelog to update |
 
-**Checked and needed no change:** listing these saves the next person re-checking.
-**Could not verify:** what, and what would settle it.
+**Checked and needed no change:** `AGENTS.md` and `.opencode/agents/*.md` were read for consistency
+and not edited (they are WI-5/WI-8/D1-D2/WI-9F work). After this pass every count and chain
+spelling agrees with the README: AGENTS.md line 4 says twelve agents, line 112 says eleven
+workers (twelve minus the delegator, both correct), robotnik.md's cycle diagram carries the
+five-name chain, and the reviewer rows in robotnik.md point at AGENTS.md section 3 rather than
+spelling the chain. The TASK-0041 stale-count sweep re-run (`rg` for eleven, 11-agent, 11 files,
+and the old four-name chain spellings over README, AGENTS.md, `.opencode/opencode.json`, and the
+agent files) returns exactly one hit, AGENTS.md's correct "eleven workers", and nothing stale in
+the README. No user-facing file needed a change beyond the README.
+
+**Could not verify:** live multi-instance behaviour, which `## Plan` already defers to the
+operator's second-instance deployment; the README's coordination section documents the protocol
+as tested against the in-process fake peer (`tests/test_coord.py`, `tests/test_cli.py`), per
+`## Implementation` and `## Test Results`.
+
+**Landing note (WI-10).** The WI-10 pass ran in a session whose bash-gate rules deny every git
+write verb (`git add` and `git commit` are both refused, confirmed live this pass), so the one
+commit this work item owed could not be made by the documentation role in that session. The two
+files are edited in the working tree and nothing else is touched: `README.md` and this doc's
+`## Docs`. A commit-form agent (`Tails`, `Robotnik`, or `Knuckles`) needs to land them as one
+conventional commit with the message `docs(readme): TASK-0042 twelve-agent roster, coordination,
+and toggle; OSS Summit Japan credit`. No push (WI-11 owns push).
 
 ---
 

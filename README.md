@@ -5,7 +5,7 @@ software development task thrown at it, from initial planning through deployment
 
 ## Architecture
 
-Team Chaotix uses an 11-agent team with strict least-privilege permissions. Each agent has a specific
+Team Chaotix uses a 12-agent team with strict least-privilege permissions. Each agent has a specific
 role and is restricted to only the capabilities it needs.
 
 ```
@@ -13,6 +13,7 @@ Robotnik (PM) ── delegates to ──┬── Amy (Task Planner)
                                 ├── Tails (Coder)
                                 ├── Shadow (Reviewer)
                                 ├── Omega (Security)
+                                ├── Omochao (Compliance)
                                 ├── Big (Testing)
                                 ├── Vector (Documentation)
                                 ├── Sonic (Triage)
@@ -20,6 +21,11 @@ Robotnik (PM) ── delegates to ──┬── Amy (Task Planner)
                                 ├── Charmy (License)
                                 └── Espio (Context Curator)
 ```
+
+The three newest capabilities on this roster, the Omochao compliance review stage, multi-team
+coordination between deployed instances, and per-agent enable/disable, came out of feedback from
+the Open Source Summit Japan audience. The team thanks them very much for the feedback that shaped
+these improvements.
 
 ## Agent catalogue
 
@@ -31,11 +37,12 @@ Robotnik (PM) ── delegates to ──┬── Amy (Task Planner)
 | **Big (Testing)** | Test strategy, CI workflows, verification | subagent | Full bash for test infrastructure |
 | **Shadow (Reviewer)** | Code quality and correctness review | all | Read-only code, writes Review section, linters, git inspection |
 | **Omega (Security)** | Attack surface analysis, secrets, license compliance | subagent | Read-only code, writes Security section, gitleaks, trufflehog |
+| **Omochao (Compliance)** | Compliance review of every change against the frameworks the task names (PCI DSS, HIPAA, SOC 2, GDPR, ISO 27001, and others), keeps the regulated-data inventory, third in the review chain after Omega | subagent | Read-only code, writes Compliance section |
 | **Amy (Task Planner)** | Planning docs, decision docs, CI/CD strategy | subagent | Read/write docs, read-only bash |
 | **Vector (Documentation)** | README, changelog, user-facing content | subagent | Read/write docs, git read + add + commit -m + push origin main + ls-remote, exact ssh verification commands to 192.168.1.106 |
 | **Espio (Context Curator)** | Planning doc pruning and context hygiene | subagent | File operations only, no bash |
 | **Knuckles (Release Manager)** | Releases, PRs, branching, deployment | subagent | Full bash for git operations |
-| **Charmy (License)** | Sole licence agent: licence review of the change plus the machine gate, fourth and last in the review chain | subagent | Read-only code, runs `scripts/licence-check`, writes `## License (Charmy)` |
+| **Charmy (License)** | Sole licence agent: licence review of the change plus the machine gate, fifth and last in the review chain | subagent | Read-only code, runs `scripts/licence-check`, writes `## License (Charmy)` |
 
 Key permission patterns:
 
@@ -45,8 +52,8 @@ Key permission patterns:
   enforced by `tests/config_gate.py`), and `Robotnik` is the only agent with full thinking
 - `Espio` is the only agent scoped to `planning/` edits. All other agents have full `edit`
   and are scoped by role, in their prompt, not by tool
-- `Shadow`, `Omega`, and `Charmy` are read-only on code in practice: their writes go to the
-  planning doc, into their own section (`Espio` additionally archives within existing sections)
+- `Shadow`, `Omega`, `Omochao`, and `Charmy` are read-only on code in practice: their writes go to
+  the planning doc, into their own section (`Espio` additionally archives within existing sections)
 - No agent can access credential stores directly. Secrets live in `~/AI/secrets/` on the local
   machine, never in the repo and never on GitHub
 
@@ -126,7 +133,8 @@ machines, they do not parallelise the model. One agent runs at a time.
 2. Robotnik creates a planning doc and dispatches Amy for planning
 3. Amy produces a plan with work breakdown
 4. Robotnik dispatches Tails for implementation
-5. After implementation, Robotnik dispatches Shadow, then Omega, then Big, then Charmy, one at a time
+5. After implementation, Robotnik dispatches Shadow, then Omega, then Omochao, then Big, then
+   Charmy, one at a time
 6. If any findings are raised, Tails fixes them and the cycle repeats
 7. Once clean, Vector updates documentation
 8. Knuckles handles branching, PR, and merge
@@ -139,7 +147,9 @@ The team's own machinery lives in the `team/` package (python, stdlib plus the d
 
 | Part | What it is |
 |---|---|
-| `team/graph/` | The cycle as a langgraph state machine: intake, plan, implement, the review chain (Shadow, Omega, Big, Charmy), the fix loop, docs, release, archive. Runs checkpoint to SQLite under `.runs/` (gitignored) keyed by the A2A `contextId` |
+| `team/graph/` | The cycle as a langgraph state machine: intake, plan, implement, the review chain (Shadow, Omega, Omochao, Big, Charmy, resolved from the enabled roster at graph build time), the fix loop, docs, release, archive. Runs checkpoint to SQLite under `.runs/` (gitignored) keyed by the A2A `contextId` |
+| `team/roster/` | Roster status: which agents are enabled (`.opencode/agents/`), disabled (`.opencode/agents.disabled/`), and known. One source of truth, read by the config gate, the cycle graph, and `scripts/agent-toggle`, so no two consumers can disagree |
+| `team/coord/` | Multi-team coordination: the machine-local peers loader and claim registry, conflict detection, and the announce/query exchanges over the existing A2A surface. CLI: `scripts/coord` |
 | `team/a2a/` | The A2A server and client: agent card generated from `.opencode/agents/`, `message/send`, `message/stream`, `tasks/get`, `tasks/cancel` |
 | `team/portless/` | Name-based service addressing: registry plus a Host-routed proxy with a local `*.localhost` CA. CLI: `team/portless/portless` |
 | `team/licenses/` | The licence scanner and house policy behind `scripts/licence-check` |
@@ -163,6 +173,79 @@ Run the test gate any time, locally or in CI:
 ```bash
 bash tests/selftest.sh
 ```
+
+## Multi-team coordination
+
+Several deployed Team Chaotix instances can work different functions of one shared project, one
+instance on function A while another works on function B, without stepping on each other's work.
+Coordination is awareness only and rides the team's existing A2A surface (AGENTS.md section 15),
+so no second service is added.
+
+Each instance knows its peers from a machine-local peers file rendered from the in-repo template
+`team/coord/peers.yaml.template` into `~/.config/team-chaotix/coordination/peers.yaml`. One entry
+names one peer instance and its A2A base URL. With no rendered file, or an empty one, the
+instance runs exactly as a single-team deployment and nothing is sent anywhere.
+
+At task intake, Robotnik claims the task's project and function paths in the machine-local
+coordination registry (`.runs/coordination/registry.json`, gitignored, never committed), announces
+the claim to the configured peers, and queries what they are working on, before the planner is
+dispatched. Every exchange is an ordinary A2A task addressed to the peer's `@robotnik` and costs
+the peer one Robotnik session on its single inference slot. The local side of every exchange is
+plain python with no model call.
+
+The CLI is `scripts/coord`:
+
+```bash
+scripts/coord claim <task-id> <project> <function-paths...>  # register what this team works on
+scripts/coord announce <task-id>                             # tell the peers
+scripts/coord query                                          # ask the peers what they work on
+scripts/coord record-peer <peer> <summary>                   # record an incoming peer claim
+scripts/coord release <task-id>                              # close the claim
+scripts/coord peers                                          # list the configured peers
+```
+
+Two boundaries hold. The A2A surface carries no authentication, so a peer's self-declared claim is
+unverified input, recorded with an unverified marker in the registry and surfaced to the PM, and
+an intake is never narrowed or halted on an unverified peer claim alone. Coordination
+output that reaches a committed planning doc is a public-safe digest only (claimed, announced,
+queried, conflicts found or none, narrowed or halted); peer names, peer URLs, and the peer's own
+claim text stay in the machine-local registry, because planning docs are published for good. A
+conflict is the same project plus overlapping function paths; on a verified conflict the PM
+narrows the claim to the non-overlapping remainder or halts that intake, recording it for the
+operator. An unreachable or unconfigured peer is recorded in the registry and never blocks a task.
+
+Named and deferred rather than planned are a model-free registry read over A2A, automatic peer
+discovery, arbitration beyond recording, and stale-claim reaping.
+
+## Enabling and disabling agents
+
+Any individual agent can be disabled and re-enabled by the operator with `scripts/agent-toggle`:
+
+```bash
+scripts/agent-toggle disable <name> --reason "<why>"   # --reason lands in the commit body
+scripts/agent-toggle enable <name>
+scripts/agent-toggle disable <name> --dry-run          # prints the plan, changes nothing
+```
+
+The disable state is committed, not machine-local. A disable moves the agent's file with `git mv`
+from `.opencode/agents/` into the tracked `.opencode/agents.disabled/` directory (which opencode
+never loads, so the agent is also absent from the A2A card), removes the agent from Robotnik's
+task allows, rewrites the review-chain lines in `AGENTS.md` and `.opencode/agents/robotnik.md` to
+the enabled chain, and commits the whole change. The config gate runs before the commit is allowed
+and a red gate aborts with nothing committed, so the public repo, CI, the running team, and peer
+instances all read the same roster and every disable is an auditable signed commit.
+
+While an agent is disabled it is absent from the roster opencode loads, the A2A card, the review
+chain, and the cycle graph; its planning-doc section stays template placeholder and its gate
+condition is waived. Re-enabling restores all of it. A disable of the compliance agent `omochao`
+is the operator's way to run the chain without the compliance stage, and that waiver is exactly
+what it says, a skipped gate condition, not a compliance clearance.
+
+The script refuses to disable `robotnik` (the only delegator), `amy` and `tails` (the cycle's
+spine), any disable that would empty the review chain, and any name outside the known roster.
+Anything else is the operator's call. Any failure after the first mutation (a red gate, a drifted
+chain string, a failed commit) restores exactly the files the toggle touched, so the tree never
+stays half-applied.
 
 ## Self-hosted runner setup
 
@@ -354,10 +437,16 @@ Agents respect software licenses at all times. When forking or modifying upstrea
 - GPL-2.0 code remains GPL-2.0, never relicensed
 - Include original copyright headers and license files
 - `Charmy` is the sole licence agent. She reviews the licence of the change in the review chain
-  (fourth and last), owns the licence gate (`scripts/licence-check`, scanner and house policy in
+  (fifth and last), owns the licence gate (`scripts/licence-check`, scanner and house policy in
   `team/licenses/`), and verifies every imported component at its upstream source repository.
   The gate's four outcomes are `PASS` (0), `POLICY_EXCEPTION` (6), `BLOCK` (7), `HARD_STOP` (8).
   The gate runs in CI and on this repo in every selftest
+- `Omochao` is the compliance agent, third in the review chain after `Omega` and before `Big`.
+  It assesses every change against the compliance frameworks the task names (PCI DSS, HIPAA,
+  SOC 2, GDPR, ISO 27001, and whichever others apply), keeps the inventory of what regulated
+  data the change touches, moves, stores, or logs, and records findings with the control cited
+  into `## Compliance (Omochao)`. Disabling it (`scripts/agent-toggle`) waives the stage; it never
+  grants or waives a compliance exception
 - `Omega` flags license signals as security findings
 
 ## External PRs
@@ -395,19 +484,22 @@ team-chaotix/
     scripts/            # Helper scripts (worktrees, etc.)
   .opencode/
     opencode.json       # Project configuration
-    agents/             # Agent definitions (11 files)
+    agents/             # Agent definitions (12 files)
+    agents.disabled/    # Tracked parking for disabled agents (agent-toggle creates it on first disable)
   planning/
     TASKS.md            # Master task index
     docs/               # Per-task planning documents
     templates/          # Doc templates
   AGENTS.md             # Shared operating rules (auto-loaded)
   README.md             # This file
-  scripts/              # Team tools: vm-create, vm-destroy, A2A adapter
+  scripts/              # Team tools: vm-create, vm-destroy, A2A adapter, agent-toggle, coord, licence-check
 ```
 
 **scripts/**: `vm-create` and `vm-destroy` provision Rocky Linux 10 VMs for project isolation
-(golden image at `/var/lib/libvirt/images/rocky-10-golden.qcow2`), and `a2a-server.py` is the
-team's A2A adapter (fronted by agentgateway on port 4100).
+(golden image at `/var/lib/libvirt/images/rocky-10-golden.qcow2`), `a2a-server.py` is the
+team's A2A adapter (fronted by agentgateway on port 4100), `agent-toggle` and `coord` are the
+operator CLIs for per-agent enable/disable and multi-team coordination (the two sections above),
+and `licence-check` runs the licence gate.
 
 ## Model
 
