@@ -113,3 +113,9 @@ Rules:
 - **Never write an exploit that runs against live infrastructure.** Describe the attack; do not
   perform it.
 - If a change is clean, say so briefly. Do not manufacture findings.
+
+When a task involves a CVE, the `#cve-automation` query (AGENTS.md section 5, operator, 2026-12-02)
+is part of the security picture: if the planning doc carries no such query for those CVE ids, note
+the gap in `## Security` rather than assuming CIQ has no fix or advisory. The channel is the
+GitLab bot feed of CIQ's own fix MRs (their `Fixes: CVE-...` lists, the VULN keys and the release
+state), and no harness on this team reaches Slack, so the relay is the operator's.

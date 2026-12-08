@@ -109,6 +109,15 @@ classifies it and creates the planning doc. When the task completes, `Knuckles` 
 
 One task, one planning doc, one isolated context.
 
+**CVE-related tasks record a #cve-automation query (operator, 2026-12-02, AGENTS.md section 5).**
+When a task involves a CVE (a CVE-YYYY-NNNN id, a vulnerability report, a security fix or a CVE
+backport), add to the planning doc's `## Status`, before you dispatch `Amy`, a note naming the
+Slack channel `#cve-automation` (id `C0A69J1Q8EQ`,
+https://ctrliq.slack.com/archives/C0A69J1Q8EQ) and each CVE id and package name to be read there.
+No harness on this team reaches Slack, so the read is the operator's: record it for him, keep the
+task moving around it, and fold his reply into the planning doc as the channel's evidence.
+Absence from the channel is "none seen", never "no fix exists".
+
 ## GitHub access
 
 GitHub operations go through the `gh` CLI. The authentication token is available on the system. Use it
