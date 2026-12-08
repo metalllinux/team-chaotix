@@ -6,14 +6,18 @@ the cycle in AGENTS.md,
     intake -> plan -> implement -> review chain (the enabled reviewers,
     AGENTS.md section 3) -> (fix loop) -> docs -> release -> archive
 
-with the review chain running as a fixed sequential chain, exactly the
-way the single inference slot requires. The chain is the enabled roster
-filtered to the review order (``team.roster``), resolved once at graph
-build time: a disabled reviewer's stage is absent from the graph, while
-``team/graph/state.py`` keeps the full stage constants (TASK-0042). A
-toggle is an operator action between tasks; a toggle during a live
-checkpointed run reshapes the graph on resume, which is a recorded
-limitation, not an engineered one.
+Every stage's agent is resolved against the enabled roster once at graph
+build time (``team.roster``, which honors ``TEAM_DIR``): a disabled
+agent's stage is skipped entirely, absent from the graph and from
+``stage_history``, while ``team/graph/state.py`` keeps the full stage
+constants (TASK-0042). A cycle without an intake stage starts at plan; a
+cycle without docs/release/archive stages ends the run the moment the
+review chain passes. ``scripts/agent-toggle`` refuses to disable the
+cycle's spine (plan, implement, fix) and the delegator, so those stages
+always exist; an empty review chain cannot be built. A toggle is an
+operator action between tasks; a toggle during a live checkpointed run
+reshapes the graph on resume, which is a recorded limitation, not an
+engineered one.
 
 The graph never talks to a model itself. A stage's ``runner`` callable
 performs the work and returns the agent's output text. The default runner
@@ -146,7 +150,9 @@ def _route_after_reviews(state: CycleState) -> str:
     and back to the head of the review chain. ``max_revisions`` is a loop
     guard, not a turn cap: when it is exhausted the run halts with a
     recorded result so a review that can never be satisfied is visible
-    instead of silent.
+    instead of silent. ``continue`` is mapped by the wiring to the first
+    stage after the review chain (or to END when every post-review stage
+    is disabled), never to a hardcoded stage name.
     """
     verdicts = state.get("verdicts", {})
     failed = sorted(k for k, v in verdicts.items() if v == st.VERDICT_FAIL)
@@ -154,40 +160,47 @@ def _route_after_reviews(state: CycleState) -> str:
         return "fix"
     if failed:
         return "halted"
-    return "docs"
+    return "continue"
 
 
-def _active_review_stages() -> tuple[str, ...]:
-    """REVIEW_STAGES filtered to the enabled roster, resolved once at
-    graph build time from ``team.roster`` (which honors TEAM_DIR). A
-    disabled reviewer's stage is absent from the graph; an empty chain
-    cannot be built, and ``scripts/agent-toggle`` refuses to produce
-    that state, so the error below names an operator fix."""
+def _active_stages() -> tuple[str, ...]:
+    """Every stage whose agent is enabled at graph build time, in STAGES
+    order with the enabled review chain spliced where STAGES puts it. A
+    disabled agent's stage is skipped: the alternative, wiring a stage
+    to an agent with no file, produced a cycle that completed and
+    reported success with a dead stage (TASK-0042 fix round). The
+    ``intake``/``docs``/``release``/``archive`` agents are disableable,
+    so the chain of edges simply runs without them. An empty review
+    chain cannot be built, and ``scripts/agent-toggle`` refuses to
+    produce that state, so the error below names an operator fix."""
     enabled = set(enabled_agents())
-    stages = tuple(s for s in REVIEW_STAGES if st.STAGE_AGENT[s] in enabled)
-    if not stages:
+    review = tuple(s for s in REVIEW_STAGES if st.STAGE_AGENT[s] in enabled)
+    if not review:
         raise ValueError(
             "the review chain is empty: no reviewer is enabled "
             "(scripts/agent-toggle refuses this state; enable a reviewer)"
         )
-    return stages
+    pos = {s: i for i, s in enumerate(st.STAGES)}
+    review_span = (min(pos[s] for s in REVIEW_STAGES),
+                   max(pos[s] for s in REVIEW_STAGES))
+    others = [s for s in st.STAGES
+              if s not in REVIEW_STAGES and st.STAGE_AGENT[s] in enabled]
+    head = [s for s in others if pos[s] < review_span[0]]
+    tail = [s for s in others if pos[s] > review_span[1]]
+    return tuple(head) + review + tuple(tail)
 
 
 def _wire(runner: CycleRunner) -> "StateGraph":
     """Build the uncompiled graph. Single source of truth for the wiring."""
     make = _node_factory(runner)
-    review_stages = _active_review_stages()
+    linear = _active_stages()
+    review_stages = tuple(s for s in linear if s in REVIEW_STAGES)
+    last_review = linear.index(review_stages[-1])
+    # The stages after the review chain, possibly none: with docs,
+    # release and archive all disabled the run ends at the last review.
+    post = linear[last_review + 1:]
     g: StateGraph = StateGraph(CycleState)
 
-    linear = (
-        "intake",
-        "plan",
-        "implement",
-        *review_stages,
-        "docs",
-        "release",
-        "archive",
-    )
     for stage in linear:
         g.add_node(stage, make(stage))
 
@@ -224,7 +237,7 @@ def _wire(runner: CycleRunner) -> "StateGraph":
     g.add_node("fix", fix_node)
     g.add_node("halted", halt_node)
 
-    g.add_edge(START, "intake")
+    g.add_edge(START, linear[0])
     for a, b in zip(linear, linear[1:]):
         if a == review_stages[-1]:
             continue  # the router owns the edge after the last review stage
@@ -233,14 +246,16 @@ def _wire(runner: CycleRunner) -> "StateGraph":
     # fix loops back to the head of the review chain.
     g.add_edge("fix", review_stages[0])
 
+    # The router's continue target is the first stage after the review
+    # chain, or END when every post-review stage is disabled (the run
+    # simply ends on a clean review round).
     g.add_conditional_edges(review_stages[-1], _route_after_reviews, {
         "fix": "fix",
         "halted": "halted",
-        "docs": "docs",
+        "continue": post[0] if post else END,
     })
-    g.add_edge("docs", "release")
-    g.add_edge("release", "archive")
-    g.add_edge("archive", END)
+    if post:
+        g.add_edge(post[-1], END)
     g.add_edge("halted", END)
     return g
 

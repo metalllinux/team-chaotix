@@ -2,20 +2,27 @@
 
 The server is driven in-process with an injected runner, so no opencode
 session and no model is involved. The agent card is checked against the
-real roster files in ``.opencode/agents/``.
+roster files (the enabled set in ``.opencode/agents/`` plus the parked
+set in ``.opencode/agents.disabled/``), so a committed disable passes and
+a genuinely broken roster (unknown or missing agent) fails.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 import urllib.request
+from pathlib import Path
 
 import pytest
 
 from team.a2a import client as client_mod
 from team.a2a import server as srv
+from team.roster import KNOWN_ROSTER, disabled_agents, enabled_agents
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture()
@@ -66,19 +73,56 @@ def test_agent_card_matches_roster_files(live_server):
     card = _get(base, "/.well-known/agent.json")
     assert card["name"] == srv.TEAM_NAME
     skill_ids = {s["id"] for s in card["skills"]}
-    # Every roster agent file is advertised: the 12-agent roster with no
-    # retired agent, including the sole licence agent, the compliance
-    # agent, and the delegator.
-    assert len(skill_ids) == 12
+    # The card is generated from .opencode/agents/ (the enabled roster),
+    # so the count is the enabled count, never a hardcoded 12: a
+    # committed disable shrinks the card without failing the suite.
+    enabled = enabled_agents()
+    assert skill_ids == set(enabled)
+    # The roster itself is still whole: the union of the enabled and the
+    # parked directories equals the known roster exactly, so an unknown
+    # agent or an agent missing from both fails here, not only in the
+    # config gate.
+    assert sorted(set(enabled) | set(disabled_agents())) == sorted(KNOWN_ROSTER)
     # Concatenated so the source never carries the retired agent's literal
     # name (same idiom as test_cycle.py's max-Turns check).
     assert "fl" "icky" not in skill_ids
     assert "robotnik" in skill_ids
     assert "tails" in skill_ids
-    assert "omochao" in skill_ids
+    # The omochao spot-check follows the roster: present when enabled,
+    # absent when the operator disabled it.
+    assert ("omochao" in skill_ids) == ("omochao" in enabled)
     # The card carries the protocol version and the team version.
     assert card["protocolVersion"] == srv.PROTOCOL_VERSION
     assert card["version"] == srv.TEAM_VERSION
+
+
+def test_agent_card_shrinks_with_a_committed_disable(tmp_path, monkeypatch):
+    # Big's empirical scenario (TASK-0042 fix round), pinned as a test:
+    # a tmp TEAM_DIR tree with omochao parked in .opencode/agents.disabled/
+    # advertises the 11 enabled skills with omochao absent, and the
+    # roster union stays whole, so the suite is green in both roster
+    # states (the DoD's "with and without a disabled agent" box).
+    tree = tmp_path / "tree"
+    shutil.copytree(REPO_ROOT / ".opencode", tree / ".opencode")
+    disabled = tree / ".opencode" / "agents.disabled"
+    disabled.mkdir()
+    shutil.move(str(tree / ".opencode" / "agents" / "omochao.md"),
+                str(disabled / "omochao.md"))
+    monkeypatch.setenv("TEAM_DIR", str(tree))
+    monkeypatch.setenv("TEAM_RUNS_DIR", str(tmp_path))
+    port, httpd = srv.start(
+        port=0, runner=lambda agent, ctx, brief: "unused")
+    try:
+        base = f"http://127.0.0.1:{port}"
+        card = _get(base, "/.well-known/agent.json")
+        skill_ids = {s["id"] for s in card["skills"]}
+        assert len(skill_ids) == 11
+        assert "omochao" not in skill_ids
+        assert sorted(set(enabled_agents()) | set(disabled_agents())) \
+            == sorted(KNOWN_ROSTER)
+    finally:
+        httpd.shutdown()
+        srv.Handler.runner = None
 
 
 def test_health(live_server):

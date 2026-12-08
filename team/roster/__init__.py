@@ -93,7 +93,9 @@ def disabled_agents(root: Path | None = None) -> list[str]:
 
 def enabled_workers(root: Path | None = None) -> list[str]:
     """The enabled agents minus the delegator: exactly the set
-    robotnik's task allows must equal (the config gate checks it)."""
+    robotnik's task allows must equal. The config gate checks it through
+    this function, so the module's one-spelling rule holds in the code
+    rather than only in prose."""
     return [a for a in enabled_agents(root) if a != DELEGATOR]
 
 

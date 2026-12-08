@@ -21,6 +21,33 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 REVIEWERS = {st.STAGE_AGENT[s] for s in st.REVIEW_STAGES}
 
 
+def _team_tree(tmp_path: Path, *parked: str) -> Path:
+    """A tmp TEAM_DIR tree with the named agents parked in
+    ``.opencode/agents.disabled/``, so the cycle (and the a2a card)
+    resolve the roster from a disableable copy, never the real tree."""
+    tree = tmp_path / "tree"
+    shutil.copytree(REPO_ROOT / ".opencode", tree / ".opencode")
+    disabled = tree / ".opencode" / "agents.disabled"
+    disabled.mkdir()
+    for name in parked:
+        shutil.move(str(tree / ".opencode" / "agents" / f"{name}.md"),
+                    str(disabled / f"{name}.md"))
+    return tree
+
+
+def expected_history() -> list[str]:
+    """The whole cycle against the enabled tree the suite runs in: every
+    stage whose agent is enabled, reviewers in chain order. Derived from
+    ``team.roster`` so a committed disable (a shorter chain, a skipped
+    stage) passes while a broken graph wiring fails."""
+    from team.roster import enabled_review_chain
+    return [
+        "intake", "plan", "implement",
+        *["review_%s" % a for a in enabled_review_chain()],
+        "docs", "release", "archive",
+    ]
+
+
 class FakeRunner:
     """Performs stages by returning canned text, optionally failing the
     first N review rounds for one (or all) reviewers."""
@@ -73,14 +100,11 @@ def test_cycle_runs_start_to_archive_with_clean_reviews(tmp_path, monkeypatch):
     assert final["stage"] == "archive"
     assert final["halted"] is False
     assert final["attempts"] == 0
-    # The whole cycle, in order, no revisits. All five reviewers are
-    # enabled in the real tree, so the chain runs in full.
-    assert final["stage_history"] == [
-        "intake", "plan", "implement",
-        "review_shadow", "review_omega", "review_omochao",
-        "review_big", "review_charmy",
-        "docs", "release", "archive",
-    ]
+    # The whole cycle, in order, no revisits. Derived from the enabled
+    # roster (the real tree has all five reviewers enabled, so the chain
+    # runs in full; a committed disable runs the shorter chain and this
+    # assertion follows it).
+    assert final["stage_history"] == expected_history()
     # langchain-core messages: the first message is the task brief, and
     # every stage left an AIMessage in the log.
     from langchain_core.messages import AIMessage, HumanMessage
@@ -163,20 +187,61 @@ def test_disabled_reviewer_is_absent_from_the_cycle(tmp_path, monkeypatch):
     # A reviewer parked in .opencode/agents.disabled/ is filtered out at
     # graph build time: its stage never runs, and the chain rewires
     # around it (TASK-0042). state.py keeps the full stage constants.
-    tree = tmp_path / "tree"
-    shutil.copytree(REPO_ROOT / ".opencode", tree / ".opencode")
-    disabled = tree / ".opencode" / "agents.disabled"
-    disabled.mkdir()
-    shutil.move(str(tree / ".opencode" / "agents" / "omega.md"),
-                str(disabled / "omega.md"))
+    tree = _team_tree(tmp_path, "omega")
     monkeypatch.setenv("TEAM_DIR", str(tree))
     monkeypatch.setenv("TEAM_RUNS_DIR", str(tmp_path))
     runner, _ = make_runner(fail_rounds=0)
     final = run_cycle("TASK-X", "planning/docs/TASK-X-x.md",
-                     runner=runner, thread_id="ctx-disabled-reviewer")
+                      runner=runner, thread_id="ctx-disabled-reviewer")
     assert final["stage"] == "archive"
     assert "review_omega" not in final["stage_history"]
     assert "review_shadow" in final["stage_history"]
     assert "review_big" in final["stage_history"]
     # The router's anchor moved: the chain still ends into docs cleanly.
     assert final["stage_history"][-1] == "archive"
+
+
+def test_disabled_non_reviewer_stage_is_skipped(tmp_path, monkeypatch):
+    # Every stage is roster-filtered, not only the review stages
+    # (TASK-0042 fix round): with vector disabled the cycle runs without
+    # a docs stage and completes cleanly. The pre-fix graph wired docs
+    # to an agent with no file, recorded the runner error as the
+    # stage's output, and reported success with a dead stage.
+    tree = _team_tree(tmp_path, "vector")
+    monkeypatch.setenv("TEAM_DIR", str(tree))
+    monkeypatch.setenv("TEAM_RUNS_DIR", str(tmp_path))
+    runner, _ = make_runner(fail_rounds=0)
+    final = run_cycle("TASK-X", "planning/docs/TASK-X-x.md",
+                      runner=runner, thread_id="ctx-disabled-vector")
+    assert final["stage"] == "archive"
+    assert final["halted"] is False
+    assert "docs" not in final["stage_history"]
+    assert final["stage_history"] == [
+        "intake", "plan", "implement",
+        "review_shadow", "review_omega", "review_omochao",
+        "review_big", "review_charmy",
+        "release", "archive",
+    ]
+
+
+def test_cycle_without_intake_or_post_review_stages_ends_cleanly(
+        tmp_path, monkeypatch):
+    # The extremes of the same filtering: with sonic (intake), vector
+    # (docs), knuckles (release) and espio (archive) all disabled, the
+    # run starts at plan, the router's continue target is END, and a
+    # clean review round simply ends the run. The spine (amy, tails) is
+    # never disableable, so plan/implement/fix always exist.
+    tree = _team_tree(tmp_path, "sonic", "vector", "knuckles", "espio")
+    monkeypatch.setenv("TEAM_DIR", str(tree))
+    monkeypatch.setenv("TEAM_RUNS_DIR", str(tmp_path))
+    runner, _ = make_runner(fail_rounds=0)
+    final = run_cycle("TASK-X", "planning/docs/TASK-X-x.md",
+                      runner=runner, thread_id="ctx-no-tail-stages")
+    assert final["halted"] is False
+    assert final["stage_history"] == [
+        "plan", "implement",
+        "review_shadow", "review_omega", "review_omochao",
+        "review_big", "review_charmy",
+    ]
+    # The last review stage ran and the run ended there.
+    assert final["stage"] == "review_charmy"

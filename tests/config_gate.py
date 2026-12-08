@@ -40,6 +40,7 @@ from team.roster import (  # noqa: E402
     REVIEW_CHAIN,
     agents_dir,
     disabled_dir,
+    enabled_workers,
 )
 
 
@@ -120,9 +121,11 @@ def main() -> None:
                 # The delegator allows every enabled worker, and nothing
                 # else, via task: allowed must equal the enabled worker
                 # set exactly, so a dead allow for a disabled agent fails
-                # instead of passing a one-way missing-set check.
+                # instead of passing a one-way missing-set check. The
+                # worker set comes from team.roster.enabled_workers, the
+                # single spelling every consumer shares.
                 allowed = set(re.findall(r'^\s+"([a-z]+)":\s*allow', fm, re.M))
-                expected = set(a for a in enabled if a != DELEGATOR)
+                expected = set(enabled_workers(root))
                 if allowed != expected:
                     fail("robotnik: task allows must be exactly the enabled "
                          "worker set (missing=%s, extra=%s)"
