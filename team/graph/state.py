@@ -20,13 +20,17 @@ from langgraph.graph.message import add_messages
 
 #: Stages in dispatch order. The review stages run as a fixed chain; the
 #: router after the last review stage either sends the work back through
-#: ``fix`` or lets it continue to ``docs``.
+#: ``fix`` or lets it continue to ``docs``. The constants stay full
+#: regardless of the enabled roster: a disabled reviewer's stage is
+#: filtered out at graph build time (team/graph/cycle.py), never by
+#: editing this module (TASK-0042).
 STAGES: tuple[str, ...] = (
     "intake",
     "plan",
     "implement",
     "review_shadow",
     "review_omega",
+    "review_omochao",
     "review_big",
     "review_charmy",
     "docs",
@@ -38,6 +42,7 @@ STAGES: tuple[str, ...] = (
 REVIEW_STAGES: tuple[str, ...] = (
     "review_shadow",
     "review_omega",
+    "review_omochao",
     "review_big",
     "review_charmy",
 )
@@ -49,6 +54,7 @@ STAGE_AGENT: dict[str, str] = {
     "implement": "tails",
     "review_shadow": "shadow",
     "review_omega": "omega",
+    "review_omochao": "omochao",
     "review_big": "big",
     "review_charmy": "charmy",
     "fix": "tails",

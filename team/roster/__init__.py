@@ -45,13 +45,13 @@ CYCLE_SPINE: tuple[str, ...] = ("amy", "tails")
 #: A roster change lands atomically with the agent files, the gate, and
 #: team/graph/state.py (the TASK-0041 lockstep rule, now derived).
 KNOWN_ROSTER: tuple[str, ...] = (
-    "amy", "big", "charmy", "espio", "knuckles", "omega", "robotnik",
-    "shadow", "sonic", "tails", "vector",
+    "amy", "big", "charmy", "espio", "knuckles", "omega", "omochao",
+    "robotnik", "shadow", "sonic", "tails", "vector",
 )
 
 #: The review chain in its fixed order. The enabled prefix of this
 #: order (filtered to the enabled roster) is the chain that runs.
-REVIEW_CHAIN: tuple[str, ...] = ("shadow", "omega", "big", "charmy")
+REVIEW_CHAIN: tuple[str, ...] = ("shadow", "omega", "omochao", "big", "charmy")
 
 
 def team_dir() -> Path:

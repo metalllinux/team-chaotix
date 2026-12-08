@@ -23,6 +23,7 @@ permission:
     "tails": allow
     "shadow": allow
     "omega": allow
+    "omochao": allow
     "big": allow
     "charmy": allow
     "vector": allow
@@ -79,19 +80,21 @@ runs one at a time, strictly in order.
 Sonic (if the task came from a GitHub Issue/PR)
   → Amy              writes ## Plan
   → Tails            writes ## Implementation
-  → Shadow → Omega → Big → Charmy
+  → Shadow → Omega → Omochao → Big → Charmy
   → Tails            fixes what came back
-  → (re-run Shadow → Omega → Big → Charmy until clean)
+  → (re-run Shadow → Omega → Omochao → Big → Charmy until clean)
   → Vector           updates README + docs
   → Knuckles         branch, PR, promote, merge, close Issue
   → Espio            prunes the planning doc
 ```
 
 **Sequencing is mandatory, not an optimisation.** The model endpoint runs `--parallel 1`, so only
-one agent can run at a time. `Shadow`, `Omega`, `Big` and `Charmy` look at the same change from four
-unrelated angles and never need each other's output, so the review is a fixed chain. Dispatch
-`Shadow`, wait for it to finish, then `Omega`, then `Big`, then `Charmy`. Issuing them in a single
-message queues four clients against the one slot, wastes context, and risks timeouts. That is a bug.
+one agent can run at a time. `Shadow`, `Omega`, `Omochao`, `Big` and `Charmy` look at the same
+change from five unrelated angles and never need each other's output, so the review is a fixed
+chain. Dispatch `Shadow`, wait for it to finish, then `Omega`, then `Omochao`, then `Big`, then
+`Charmy`. Issuing them in a single message queues five clients against the one slot, wastes
+context, and risks timeouts. That is a bug. A reviewer the operator disabled
+(`scripts/agent-toggle`) is absent from the chain and skipped without comment.
 
 ## Intake
 
@@ -136,8 +139,9 @@ for:
 | `Tails` | anything touching code, configuration, or infrastructure |
 | `Shadow` | any change, for quality and completeness. First in the review chain |
 | `Omega` | any change, for attack surface. Second in the review chain |
-| `Big` | any change, for workflows and test execution. Third in the review chain |
-| `Charmy` | any change, for license compliance. Fourth in the review chain |
+| `Omochao` | any change, for compliance against the frameworks the task names. Third in the review chain |
+| `Big` | any change, for workflows and test execution. Fourth in the review chain |
+| `Charmy` | any change, for license compliance. Fifth in the review chain |
 | `Vector` | a completed task, to update README and docs |
 | `Sonic` | a GitHub Issue or PR |
 | `Knuckles` | a task whose DONE checklist is fully ticked |
