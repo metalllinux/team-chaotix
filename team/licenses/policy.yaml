@@ -32,8 +32,8 @@ approved:
     - spdx: Apache-2.0
       when: >-
         Patent exposure matters, or the project collaborates with vendors.
-        Same shape as MIT plus an explicit patent grant. Team Chaotix
-        itself is Apache-2.0.
+        Same shape as MIT plus an explicit patent grant. This repo's own
+        root licence is MIT (the default above), not Apache-2.0.
     - spdx: BSD-3-Clause
       when: >-
         Attribution and non-endorsement matter.
