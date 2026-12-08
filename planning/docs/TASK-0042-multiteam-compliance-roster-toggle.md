@@ -211,63 +211,22 @@ model turn while omochao is enabled. The section-3 anchor semantics stay fail-cl
 in TASK-0041 `## Security`: a rewording that drops the "fixed sequence" phrase or the chain shape
 turns the gate red until it is updated, maintenance friction by design.
 
-**Work breakdown.** One agent finishes one item in one turn. Every item lands as its own
-conventional, GPG-signed commit on the existing branch
-(`feature/TASK-0042-multiteam-compliance-roster-toggle`); the single inference slot makes all
-dispatch sequential regardless of content independence.
-
-| # | Item | Owner agent | Acceptance criterion | Parallel with |
-|---|---|---|---|---|
-| WI-1 | `team/roster/` status module (enabled/disabled/known sets, `TEAM_DIR`-aware) + rework `tests/config_gate.py` to the derived checks + new `tests/test_toggle.py` gate simulations in tmp case trees | Tails | `python3 tests/config_gate.py` exits 0 on the unchanged 11-agent tree; a tmp tree with one worker moved to `.opencode/agents.disabled/` (TASK-0041 case-tree method, minimal input set copied out) passes the gate with the derived roster; unknown agent, missing-from-both-dirs agent, chain drift, and dead allow each exit 1; `bash tests/selftest.sh` green | none |
-| WI-2 | `scripts/agent-toggle` (enable/disable, dry-run mode, gate-before-commit, refusals for robotnik/amy/tails/empty chain) + cycle-graph build-time filtering in `team/graph/cycle.py` + disabled-stage test + AGENTS.md section-18 toggle documentation | Tails | `--dry-run` on the real tree prints the plan and changes nothing; a full disable/enable round trip in a tmp clone leaves the gate green at both ends; `run_cycle` with a fake runner and a tmp `TEAM_DIR` tree missing one reviewer omits its stage from `stage_history`; verify opencode does not load `.opencode/agents.disabled/` (loader docs or source; if it globs wider, relocate the dir and record it); selftest green | none |
-| WI-3 | `.opencode/agents/omochao.md` (exact worker shape per `charmy.md`: `#low` model, `temperature: 0`, `task: deny`, `question: deny`, compliance role, VERDICT contract) + robotnik allow line + `review_omochao` in `team/graph/state.py` STAGES/REVIEW_STAGES/STAGE_AGENT + KNOWN/chain constants in the gate | Tails | Gate constants name omochao; `state.py` carries the five-stage chain between omega and big. Known red window until WI-5: the gate's AGENTS.md chain check fails against the unchanged 4-chain, recorded, not debugged (pre-push hook fires at push time; push is Release) | none |
-| WI-4 | Test updates for the 12-roster, 5-chain: `tests/test_cycle.py` (stage histories, FakeRunner gains omochao), `tests/test_a2a.py` (card count 12, omochao spot-check), `tests/test_toggle.py` (simulated omochao disable passes gate and cycle) | Tails | All three suites green against the WI-3 tree (pytest green; only the gate's AGENTS.md check stays red until WI-5) | none |
-| WI-5 | AGENTS.md full contract (roster counts at `:4`/`:111`, section-2 doc-contract block gains `## Compliance (Omochao)`, section-3 chain gains Omochao at `:117`, section-18 parenthetical, compliance ownership paragraph) + `planning/templates/planning-doc.md` Compliance section and DoD item + gate's template assertion | Tails | `bash tests/selftest.sh` fully green; the gate prints the derived-roster OK line; template carries the section after `## Security` in the fixed order | none |
-| WI-6 | `team/coord/` package: registry (claims, releases, peer activity, conflict detection, atomic writes), peers loader, announce/query helpers over the existing `A2AClient` + `tests/test_coord.py` (tmp dirs, in-process fake A2A server) | Tails | Claim/release/query/record-peer tested with no model; conflict rule (same project plus overlapping function paths) tested; unreachable peer recorded, never raised; stdlib plus PyYAML only, `team/requirements.txt` untouched; registry and peers paths under `TEAM_COORD_DIR`/`TEAM_COORD_PEERS` only | none (content-independent of WI-1..5) |
-| WI-7 | `scripts/coord` CLI (claim, release, announce, query, record-peer, peers) + `team/coord/peers.yaml.template` | Tails | Every subcommand exercises only `team/coord/`; selftest's shebang syntax gate covers the script; no registry or rendered peers file appears in `git status` | none |
-| WI-8 | `.opencode/agents/robotnik.md` intake protocol (claim, announce, query, record peer activity and conflicts in `## Status` before dispatching Amy; incoming peer claims recorded via `record-peer`) + AGENTS.md section-15 coordination subsection | Tails | The protocol steps live in "Setting up a task"; zero configured peers leaves the flow identical to today; the section names the machine-local peers path and the deferred items | none |
-| WI-9 | Review chain on the full change, then Tails fix rounds until clean | Shadow, then Omega, then Omochao, then Big, then Charmy (Robotnik dispatches five sequential task calls) | Each verdict in its own section, fail-closed; no unresolved blocker or should-fix (Shadow), nothing above low (Omega), all checks PASS with none dropped (Big), gate outcome PASS or recorded POLICY_EXCEPTION (Charmy); Omochao's verdict lands in `## Compliance (Omochao)`, its own introduction being its first case | none |
-| WI-10 | `README.md`: 12-agent counts and diagram, omochao catalogue row, chain prose, `team/roster/` and `team/coord/` platform-table rows, `scripts/` entries, multi-team coordination and toggle sections | Vector | No stale eleven/twelve counts anywhere (the TASK-0041 stale-count sweep rerun); house style clean | none |
-| WI-11 | Push the branch, open the PR, merge into `main` (operator instruction, 2026-12-08) | Knuckles | DONE checklist verified first; commits GPG-signed; pre-push selftest green; PR merged | none |
-| WI-12 | Prune this doc (superseded plan detail to `## Archive`) | Espio | Section order intact; decisions, verified facts, and the two recorded design choices survive | none |
-
-**Critical path.** WI-1 → WI-2 → WI-3 → WI-4 → WI-5 (the roster slice goes green at WI-5, the
-gate stays atomic with the roster per the TASK-0041 precedent) → WI-6 → WI-7 → WI-8 → WI-9
-(fix rounds as needed) → WI-10 → WI-11 → WI-12. The only true ordering constraints are the
-gate's atomicity inside the roster slice and the doc's one-writer-per-section rule; the single
-inference slot serializes everything else by itself.
-
-**Validation.** Baseline before any change, on this Mac
-(`PATH=/var/folders/wy/sq1d76dx3zn4lmx3vkxt8hym0000gn/T/opencode/team-chaotix-venv/bin:$PATH bash tests/selftest.sh`):
-55 checks, 28 tests, green. After each WI, the same command green, with the check count only
-growing (the CI min-count assertion is 40 and stays satisfied). Files checked by name:
-`tests/config_gate.py` (derived roster, allows, chain, template assertions, direct
-`python3 tests/config_gate.py` run), `tests/test_toggle.py` and `tests/test_coord.py` (new),
-`tests/test_cycle.py`, `tests/test_a2a.py` (updated counts), `scripts/agent-toggle --dry-run`
-on the real tree, a disable/enable round trip in a tmp clone, `scripts/coord` subcommands
-against tmp state, `scripts/licence-check` on this repo (selftest runs it; no new imports, no
-new dependencies, `team/requirements.txt` untouched). Grep sweeps: no stale eleven/ten counts
-after omochao (AGENTS.md, README, `.opencode/opencode.json` comment), no machine-local
-coordination state in `git status`. Human look: the operator reads the README coordination and
-toggle sections (WI-10) and the two design decisions above; live multi-instance behaviour is
-verified when he deploys a second instance, and the record of it lands in this doc's `## Status`.
-Note for Robotnik at dispatch time: the DoD lists four review boxes as written at intake; once
-WI-5 lands, the operative chain is five and omochao's verdict is the fifth, recorded in this
-doc's own `## Compliance (Omochao)` section, per DoD box 2 (every task passes through omochao
-while enabled).
-
-**Rollback.** Failure is detected by the fail-closed gates themselves: the config gate at any WI
-boundary (a derived check that cannot read its inputs exits 1), selftest red, the pre-push hook
-blocking a red push (verify `core.hooksPath` is set on this checkout; if it is not, the local
-gate is the explicit selftest run before WI-11), and the review chain's fail-closed verdicts.
-The branch is unmerged until WI-11, so the exact revert is dropping the branch
-(`git branch -D feature/TASK-0042-multiteam-compliance-roster-toggle`, plus deleting the remote
-branch if pushed); `main` is untouched throughout, and machine-local coordination state
-(`.runs/coordination/`, the rendered peers file under `~/.config/`) is outside git entirely.
-Point of no return is the merge at WI-11; after that, the revert is reverting the merge commit
-(the TASK-0037 rollback shape) plus re-running `scripts/agent-toggle enable` for any agent
-disabled on the branch, and no coordination state survives a dropped branch because none of it
-was ever committed.
+**Work breakdown (as executed; the full superseded WI table, critical path, validation and
+rollback blocks are in `## Archive`).** WI-1..WI-5 the atomic roster/toggle/omochao slice
+(`team/roster/` + derived gate, `scripts/agent-toggle` + cycle filtering, `omochao.md` +
+`state.py` constants, test updates, the AGENTS.md/template full contract; the gate's AGENTS.md
+chain check was known-red between WI-3 and WI-5, recorded not debugged, the pre-push hook
+firing only at push time); WI-6..WI-8 coordination (`team/coord/`, `scripts/coord`, robotnik's
+intake step 4 + AGENTS.md section 15); WI-9 the five-reviewer chain, one pass per reviewer,
+then Tails fix rounds; WI-10 the README; WI-11 push, PR #5, merge as `fdb73f0` (operator
+instruction, 2026-12-08); WI-12 this prune. Validation was the selftest after every work item
+(baseline 55 checks / 28 tests on this Mac, growth only, the CI min-count assertion of 40
+satisfied throughout), grep sweeps for stale eleven/ten counts, and the operator's read of the
+README coordination and toggle sections; live multi-instance behaviour is verified when he
+deploys a second instance, recorded in `## Status`. Rollback is superseded by the merge
+(pre-merge: drop the branch, machine-local coordination state outside git entirely;
+post-merge: revert the merge commit, the TASK-0037 shape, plus `scripts/agent-toggle enable`
+for any agent disabled on the branch).
 
 ---
 
@@ -369,17 +328,16 @@ structured claim that `detect_conflicts` sees, not just prose.
 | `team/graph/state.py` | `review_omochao` between `review_omega` and `review_big` in STAGES/REVIEW_STAGES/STAGE_AGENT |
 | `AGENTS.md` | twelve-agent counts, doc contract + five-chain in section 3, section-9 Charmy-fifth + compliance-ownership paragraph, section-18 roster/toggle documentation |
 | `planning/templates/planning-doc.md` | `## Compliance (Omochao)` between Security and License, DoD item |
-| `team/coord/` | new (D2/WI-6): `registry.py` (claims with state + narrowing by re-claim, releases, peer activity, conflict detection = same project + overlapping path where overlap is equality or directory prefix, atomic write tmp + `os.replace`, stdlib only), `peers.py` (rendered machine-local peers.yaml loader, absent/empty = zero peers, malformed = a real error, PyYAML), `__init__.py` (`claim`, `release`, `query_peers`, `announce_to_peers`, `record_peer_activity`, `detect_conflicts`; exchanges ride `team.a2a.client.A2AClient` as `@robotnik` tasks, 10s wire timeout, unreachable recorded never raised, zero peers no-op, no model anywhere local) |
-| `tests/test_coord.py` | new (D2/WI-6): 15 tests on tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS` (the `TEAM_RUNS_DIR` pattern), one in-process fake A2A server as the peer (`srv.start(port=0, runner=...)`), claim/release/narrowing/idempotent release, conflict rule all three ways plus own-claim and peer-claim cases, peers loader, live query/announce, unreachable recorded, zero peers no-op; no model |
-| `scripts/coord` | new (D2/WI-7): claim (prints detected conflicts), release, announce, query, record-peer (`--unreachable`, `--project`, `--paths` for incoming peer claims), peers; unreachable peer prints as a recorded observation and exits 0, real errors (release of an unknown task, announce without a claim, malformed peers file) exit 1; shebang so the selftest syntax gate covers it |
-| `team/coord/peers.yaml.template` | new (D2/WI-7): commented example entries (name + A2A base URL), rendered-copy instructions in the header, `peers: {}` body; valid YAML |
-| `tests/selftest.sh` | the coordination template joins `team/gateway/agentgateway.yaml.template` in the YAML parse loop (D2/WI-7) |
-| `.opencode/agents/robotnik.md` | coordination steps as step 4 of "Setting up a task", before Amy is dispatched: claim, announce, query, peer activity and conflicts recorded into `## Status`; a conflict narrows the claim or halts the intake, never a question to the operator; incoming peer claims (A2A tasks to `@robotnik`) recorded via `record-peer`; zero peers leaves the flow identical to today (D2/WI-8) |
-| `AGENTS.md` | "Multi-team coordination" subsection at the end of section 15 (D2/WI-8): the rendered peers file, the `.runs/coordination/` registry, the claim/announce/query protocol as ordinary A2A tasks to the peer's `@robotnik`, the peer-side cost (one robotnik session on its single inference slot), unreachable peers recorded never blocking, and the deferred items named (model-free registry read over A2A, automatic discovery, arbitration, stale-claim reaping) |
+| `team/coord/` | new: `registry.py` (claims with state + narrowing by re-claim, releases, peer activity, conflict detection = same project + overlapping path where overlap is equality or directory prefix, atomic write tmp + `os.replace`, stdlib only), `peers.py` (rendered machine-local peers.yaml loader, absent/empty = zero peers, malformed = a real error, PyYAML), `__init__.py` (`claim`, `release`, `query_peers`, `announce_to_peers`, `record_peer_activity`, `detect_conflicts`; exchanges ride `team.a2a.client.A2AClient` as `@robotnik` tasks, 10s wire timeout, unreachable recorded never raised, zero peers no-op, no model anywhere local) |
+| `tests/test_coord.py` | new: 15 tests on tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS` (the `TEAM_RUNS_DIR` pattern), one in-process fake A2A server as the peer (`srv.start(port=0, runner=...)`), claim/release/narrowing/idempotent release, conflict rule all three ways plus own-claim and peer-claim cases, peers loader, live query/announce, unreachable recorded, zero peers no-op; no model |
+| `scripts/coord` | new: claim (prints detected conflicts), release, announce, query, record-peer (`--unreachable`, `--project`, `--paths` for incoming peer claims), peers; unreachable peer prints as a recorded observation and exits 0, real errors (release of an unknown task, announce without a claim, malformed peers file) exit 1; shebang so the selftest syntax gate covers it |
+| `team/coord/peers.yaml.template` | new: commented example entries (name + A2A base URL), rendered-copy instructions in the header, `peers: {}` body; valid YAML |
+| `tests/selftest.sh` | the coordination template joins `team/gateway/agentgateway.yaml.template` in the YAML parse loop |
+| `.opencode/agents/robotnik.md` | coordination steps as step 4 of "Setting up a task", before Amy is dispatched: claim, announce, query, peer activity and conflicts recorded into `## Status`; a conflict narrows the claim or halts the intake, never a question to the operator; incoming peer claims (A2A tasks to `@robotnik`) recorded via `record-peer`; zero peers leaves the flow identical to today |
+| `AGENTS.md` | "Multi-team coordination" subsection at the end of section 15: the rendered peers file, the `.runs/coordination/` registry, the claim/announce/query protocol as ordinary A2A tasks to the peer's `@robotnik`, the peer-side cost (one robotnik session on its single inference slot), unreachable peers recorded never blocking, and the deferred items named (model-free registry read over A2A, automatic discovery, arbitration, stale-claim reaping) |
 
-Commits (D1, one per work item, all GPG-signed on the feature branch):
-`6348ae3` WI-1, `62ebe89` WI-2, `3341432` WI-3, `ce05bce` WI-4, `5a6a5d7` WI-5.
-Commits (D2, one per work item, GPG-signed on the same branch):
+Commits (one per work item, all GPG-signed on the feature branch):
+`6348ae3` WI-1, `62ebe89` WI-2, `3341432` WI-3, `ce05bce` WI-4, `5a6a5d7` WI-5,
 `611c7fa` WI-6, `32cb834` WI-7, `82eccbe` WI-8.
 
 **Verified beyond the plan's letter (recorded):**
@@ -393,23 +351,15 @@ Commits (D2, one per work item, GPG-signed on the same branch):
   plan named two constructs, the implementation covers three so AGENTS.md cannot disagree with
   itself mid-disable.
 
-**Checks run:** selftest 65 checks, 37 tests, fully green (baseline 55/28, only growing) ·
-`python3 tests/config_gate.py` exit 0 on the 12-agent tree · toggle round trip in a
-`git clone --no-local` tmp clone: `disable omochao --reason "D1 round-trip verification"` gate
-green (11 enabled, 1 disabled) then `enable omochao` gate green (12 enabled, 0 disabled),
-tree restored exactly (0 porcelain changes, 0 diff against the pre-round-trip commit), both
-commits GPG-verified · `scripts/agent-toggle disable omega --dry-run` and the four refusals
-(omochao-before-WI-3, amy, robotnik, unknown) behave as designed · commit signatures verified
-with `git verify-commit` on all five WI commits.
-
-**Checks run (D2):** selftest 82 checks, 52 tests, fully green (65/37 at the end of D1, only
-growing) · `tests/test_coord.py` 15 passed standalone before integration · `scripts/coord`
-smoke on a tmp `TEAM_COORD_DIR`: claim prints the claim and "no conflicts", query and peers
-print "no peers configured" (this Mac has no rendered peers file, the default single-team
-path), release prints "released", all exit 0 · no registry or rendered peers file in
-`git status` (registry under tmp, `.runs/` already gitignored) · `team/requirements.txt`
-untouched · no `[m]axTurns`/`[m]ax_turns` string anywhere in the D2 files (selftest gate
-green).
+**Checks run (D1 and D2, intermediate runs superseded by the final 103/73 in WI-9F):** D1 ended
+selftest 65 checks, 37 tests green, gate exit 0 on the 12-agent tree, toggle round trip verified
+in a `git clone --no-local` tmp clone (disable omochao, gate green at 11 enabled / 1 disabled;
+enable omochao, gate green at 12/0; tree restored exactly, 0 porcelain changes, 0 diff against
+the pre-round-trip commit, both commits GPG-verified), the four refusals and `--dry-run` as
+designed, `git verify-commit` on all five WI commits. D2 ended selftest 82 checks, 52 tests
+green, `tests/test_coord.py` 15 passed standalone, `scripts/coord` smoke on a tmp
+`TEAM_COORD_DIR` green (no registry or rendered peers file in `git status`, registry under tmp,
+`.runs/` already gitignored), `team/requirements.txt` untouched.
 
 **WI-9F fix round (Tails, one pass, 2026-12-08).** Every recorded finding from `## Review`,
 `## Security` and the two cheap Charmy nits is fixed; nothing was disputed. One residue beyond
@@ -489,32 +439,25 @@ traded for never disagreeing with the gate-held chain)
 | `tests/test_coord.py` | whole-tree, `./`/case-variant, absolute-path-refusal, verified-flag and exclude-peer tests |
 | `tests/selftest.sh` + `team/licenses/policy.yaml` | the stale Apache-2.0 prose corrected to the MIT root (Charmy finding 2; prose only, no scanner or policy semantics touched) |
 
-Commits (WI-9F, all GPG-signed on the feature branch, signatures verified with
-`git verify-commit`): `aafffc3` tests-blocker/cycle-filtering/gate-spelling (Review 1, 3, 9),
-`2cc5aff` coord fixes (Review 2, 5, 8; Security 12; Security 10's data model; the coord half
-of Review 6), `4337586` toggle hardening (Review 4, 13; Review 7's mechanism; the toggle half
-of Review 6; the AGENTS.md section-15/18 text), `8a0a237` boundary/protocol docs (Security 10,
-11; Review 7's de-drift), `f902ed7` licence prose (Charmy finding 2), `e05feab` the
-whole-cycle-history residue (Review 1/3, found by the empirical re-run).
-`aafffc3` was present in the checkout when this round started — the dispatch said the
+Commits (WI-9F, all GPG-signed on the feature branch, verified with `git verify-commit`):
+`aafffc3` tests-blocker/cycle-filtering/gate-spelling, `2cc5aff` coord fixes, `4337586` toggle
+hardening, `8a0a237` boundary/protocol docs, `f902ed7` licence prose, `e05feab` the
+whole-cycle-history residue; the per-finding mapping is in `## Archive`'s findings-resolved
+record. `aafffc3` was present in the checkout when this round started — the dispatch said the
 cancelled prior attempt had touched nothing, and it had — and was verified this pass (its
 tests green, its behaviour confirmed by the empirical scenarios) rather than redone.
 
 **Checks run (WI-9F):** `PATH=<venv> bash tests/selftest.sh` fully green, 103 checks, 73
-tests, exit 0 (82/52 at the end of D2; growth only, the CI min-count assertion of 40 stays
+tests, exit 0 (growth only from 82/52 at the end of D2; the CI min-count assertion of 40 stays
 satisfied; the gateway leg is skipped by the suite itself on this machine, the binary absent
-at the selftest's default path — pre-existing, Big's observation 2, untouched) · Big's
-empirical scenario re-run: tmp `TEAM_DIR` tree with omochao parked in
-`.opencode/agents.disabled/` → `pytest tests/test_a2a.py -k card` 2 passed and
-`pytest tests/test_cycle.py` 9 passed; the same with vector parked → cycle suite 9 passed
-(this run caught the `e05feab` residue: the first re-run failed the clean-cycle test) and
-with knuckles parked → 9 passed; card test 2 passed under both non-reviewer trees · toggle
-round trip in a tmp `--no-local` clone via the new CLI test: disable omochao green (gate
-green, committed, AGENTS.md and robotnik.md chains rewritten, allow line dropped), enable
-omochao green, `git diff` against the pre-round-trip commit empty, `git status --porcelain`
-clean · rollback pinned: drifted AGENTS.md chain → disable dies mid-mutation with nothing
-staged, nothing committed, tree clean · refusal matrix and dry run green · all six commits
-verified with `git verify-commit`.
+at the selftest's default path — pre-existing, Big's observation 2, untouched). Big's
+empirical disable scenarios green in tmp `TEAM_DIR` trees (omochao, vector and knuckles each
+parked in `.opencode/agents.disabled/`; the vector run is what caught the `e05feab` residue in
+the clean-cycle test). The toggle round trip, the rollback pin (a drifted AGENTS.md chain
+dies mid-mutation with nothing staged, nothing committed, tree clean), the refusal matrix and
+the dry run all green via the new `tests/test_cli.py` CLI test in a tmp `--no-local` clone.
+All six commits verified with `git verify-commit`. The full per-file reconciliation and the
+scenario detail are recorded in `## Test Results`.
 
 **Code state of this branch at the end of the WI-9F round: `e05feab`** (the planning-doc
 commit recording this entry follows it; no code changes after `e05feab`).
@@ -525,142 +468,25 @@ commit recording this entry follows it; no code changes after `e05feab`).
 
 *Owner: `Shadow`. Read-only — findings only, no edits. Severity order, blockers first.*
 
-### The committed disable state fails selftest, so the toggle cannot ship its own state
-**Severity:** blocker
-**Where:** `tests/test_a2a.py:72`, `tests/test_cycle.py:78-83`, with `tests/conftest.py:13` and `scripts/hooks/pre-push:13`
-**Problem:** The config gate was made roster-derived, but the pytest layer was pinned to the all-enabled state (a literal 12-agent card count and a hardcoded full five-reviewer stage history), and both read the real checkout through conftest's `TEAM_DIR`, so any sanctioned disable turns selftest red.
-**Failure scenario:** Operator runs `scripts/agent-toggle disable omochao --reason "x"`; the gate is green (roster-derived) and the commit lands; the next `git push` fires `scripts/hooks/pre-push`, which runs `tests/selftest.sh`; `test_agent_card_matches_roster_files` reads the card from the now 11-file `.opencode/agents/` and fails `assert len(skill_ids) == 12` (any agent's disable hits this; a reviewer's disable also fails `test_cycle_runs_start_to_archive_with_clean_reviews`, which expects all five review stages in `stage_history`). The push is blocked, and the Team Selftest workflow fails the same way on a PR carrying the disable. DoD box 4 (selftest green with and without a disabled agent) is unmet at the pytest layer, and the state the feature exists to produce can never pass the team's standing push gate.
-**Suggested direction:** Derive both assertions from `team.roster` the way the gate now does; the card count from the enabled set (with the omochao spot-check conditioned on omochao being enabled), and the full-chain history from `enabled_review_chain()` mapped to stage names, so the suite is green in both roster states.
-**Resolution:** *(filled by `Tails`)* fixed in `aafffc3` and `e05feab`: the card count equals the enabled set with the roster union still checked against `KNOWN_ROSTER`, and the clean-cycle history derives from the enabled roster. `aafffc3` was present in the checkout when this fix round started (the dispatch said the cancelled prior attempt touched nothing; it had, and that commit fixes findings 1, 3 and 9) and was verified this pass rather than redone; the empirical re-run below then caught its residue, fixed in `e05feab`: the review chain was derived but `expected_history` still hardcoded intake/docs/release/archive, so a committed non-reviewer disable failed the clean-cycle test the same way. Both are pinned by tests (`test_agent_card_matches_roster_files`, `test_agent_card_shrinks_with_a_committed_disable`, `test_disabled_non_reviewer_stage_is_skipped`) and by the empirical scenario runs recorded in `## Implementation` (omochao, vector and knuckles each parked in a tmp `TEAM_DIR`, all green).
-
-### record-peer always reports a conflict with the peer it just recorded
-**Severity:** should-fix
-**Where:** `scripts/coord:113-119` with `team/coord/registry.py:213-231`
-**Problem:** `cmd_record_peer` saves the peer claim first and then runs `detect_conflicts` with that same peer's project and paths, and the peer loop takes the newest paths-carrying entry per peer (which is now the entry just written), so the peer's claim is reported as conflicting with itself.
-**Failure scenario:** Registry empty; `scripts/coord record-peer other-instance "TASK-0050 on proj-x" --project proj-x --paths team/a2a/` prints `conflict with peer other-instance (same project, overlapping paths: team/a2a/)` and then `conflicts recorded above: narrow the claim or halt the intake`; robotnik.md step 4 (`.opencode/agents/robotnik.md:111-120`) tells the PM to act on exactly that output, so a clean intake gets narrowed or halted over a conflict that does not exist. Real conflicts are still found, nothing is missed, but every structured record-peer run adds the false one.
-**Suggested direction:** Exclude the just-recorded entry from the check (an `exclude` argument to `detect_conflicts`, or check against `active_claims` only when recording a peer claim), and add a CLI-level test for `record-peer` output.
-**Resolution:** *(filled by `Tails`)* fixed in `2cc5aff`: `detect_conflicts` gained an `exclude_peer` argument (skipping every entry from that peer) and `scripts/coord record-peer` passes the peer it just recorded, so the check sees this instance's own claims and other peers' claims, never the claim against itself. Pinned by `tests/test_cli.py::test_coord_cli_record_peer_reports_real_conflicts_not_itself` (the self-conflict string is asserted absent, the real one present) and `tests/test_coord.py::test_detect_conflicts_excludes_a_named_peer`.
-
-### Disabling a non-reviewer leaves cycle stages wired to an agent that no longer exists
-**Severity:** should-fix
-**Where:** `team/graph/cycle.py:160-192` with `scripts/agent-toggle:161-166`
-**Problem:** `_active_review_stages` filters only the review stages at build time, while `agent-toggle` refuses only robotnik, amy and tails, so a sanctioned disable of sonic, vector, knuckles or espio produces a graph whose intake, docs, release or archive stage still dispatches to an agent with no file.
-**Failure scenario:** `scripts/agent-toggle disable knuckles` passes the gate and commits; the next `run_cycle` wires `release` as before; `OpencodeRunner` runs `opencode run --standalone --agent knuckles`, opencode cannot find the agent, the error text is recorded as the stage's output, and since `release` is not a review stage no verdict is read and the run continues to `archive`; the cycle completes and reports success with a dead release stage. Nothing filters, refuses, or halts, and no test covers a non-reviewer disable (the cycle tests disable reviewers only).
-**Suggested direction:** Either filter every stage against the enabled roster in `_wire` (refusing to build when a non-review stage's agent is disabled, the way the empty chain is refused), or extend the toggle's refusals to the four non-review cycle agents so the state cannot be produced.
-**Resolution:** *(filled by `Tails`)* fixed in `aafffc3`: `_active_stages` filters every stage whose agent is disabled at graph build (intake/docs/release/archive included), the router's continue target is the derived first post-review stage or END when none exist, and the module docstring records what a cycle without those stages does (it starts at plan and ends on a clean review round). Pinned by `test_disabled_non_reviewer_stage_is_skipped` and `test_cycle_without_intake_or_post_review_stages_ends_cleanly`, and by the vector and knuckles empirical runs recorded in `## Implementation`.
-
-### Rollback exists only for a red gate; every other mid-toggle failure strands a half-applied tree
-**Severity:** should-fix
-**Where:** `scripts/agent-toggle:117-158`
-**Problem:** `run_gate` is the only failure path that resets (`git reset --hard HEAD`), while `rewrite_agents_md_chains` (`scripts/agent-toggle:125-127`), `insert_allow_line` (`scripts/agent-toggle:107-108`) and `commit` (`scripts/agent-toggle:157-158`) all `die()` after the `git mv` and file edits have already happened, leaving the tree dirty with nothing committed.
-**Failure scenario:** AGENTS.md's fixed-sequence line was hand-edited; `scripts/agent-toggle disable omega` stages the `git mv`, drops the allow line, then `rewrite_agents_md_chains` dies with "AGENTS.md does not carry the current enabled chain"; the tree now holds a staged rename plus an edited robotnik.md, no commit, no reset, and the next toggle refuses with "the working tree is dirty" without naming a restore step. A `git commit` failure after a green gate (signing agent down) strands the same half-applied state.
-**Suggested direction:** Wrap the mutation sequence so every exit after the first mutation restores HEAD (one reset routine shared by the gate-red path and the die paths), and pin it with an end-to-end test in a tmp clone.
-**Resolution:** *(filled by `Tails`)* fixed in `4337586`: the whole mutation sequence is wrapped so any failure after the first mutation (red gate, missing chain string, failed commit, Ctrl-C) restores exactly the files the toggle touched, from a snapshot taken before the first mutation plus a plain `git reset` (mixed, unstages only) and a move of the agent file back. `git reset --hard` is gone entirely, per the finding's own caveat that it can destroy unrelated operator edits. Pinned end-to-end by `tests/test_cli.py::test_toggle_rollback_restores_the_tree` (a drifted AGENTS.md chain makes the disable die mid-mutation; nothing staged, nothing committed, tree clean).
-
-### Whole-project claim paths never conflict with anything
-**Severity:** should-fix
-**Where:** `team/coord/registry.py:175-189`
-**Problem:** `_paths_overlap` is equality or slash-prefixed directory containment, and `_norm` leaves `.`, the empty string and `/` unchanged, so a path that means "the whole tree" overlaps nothing but its own spelling.
-**Failure scenario:** The PM runs `scripts/coord claim TASK-A proj-x .` (the CLI help at `scripts/coord:146` says "file or directory paths this claim covers", and `.` is the natural whole-checkout spelling); a peer claim on proj-x over `team/a2a/` is on record; `detect_conflicts` returns [] because `team/a2a` does not start with `./`; both teams work team/a2a concurrently, the exact collision the feature exists to prevent, and the registry records nothing.
-**Suggested direction:** Normalize `.` and the empty string (and a bare `/`) to a root sentinel that contains every path, or refuse such paths at claim time with a message telling the PM to name real function paths.
-**Resolution:** *(filled by `Tails`)* fixed in `2cc5aff`: `.`, the empty string and a bare `/` normalize to a `WHOLE_PROJECT` marker that overlaps every path on the same project, so a whole-tree claim conflicts with everything, never nothing (refusing was rejected: `.` is the natural whole-checkout spelling the CLI help invites, and a peer's whole-tree claim still arrives over A2A and needs somewhere to land). Pinned both directions by `test_whole_tree_claim_conflicts_with_every_path`.
-
-### The two new CLIs have no automated coverage
-**Severity:** should-fix
-**Where:** `tests/test_toggle.py:79-102`, and the absence of any test invoking `scripts/coord`
-**Problem:** `test_toggle.py` re-implements the toggle's steps by hand (move, drop, rewrite) instead of running `scripts/agent-toggle`, and nothing in the suite runs `scripts/coord`, so the riskiest new code (git mutation plus rollback in the toggle; argv handling and conflict output in the coord CLI) is exercised only by the manual runs recorded in `## Implementation`.
-**Failure scenario:** Both the record-peer self-conflict and the stranded-tree rollback gap above pass selftest green, because no test executes the real CLIs; a future edit to `insert_allow_line` or `cmd_record_peer` that breaks them keeps the suite green too.
-**Suggested direction:** Add an end-to-end toggle test in a tmp clone (the round-trip recipe already recorded in `## Implementation`) and CLI-level tests for `scripts/coord` against tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS`, so the shipped commands rather than simulations of them are what the suite pins.
-**Resolution:** *(filled by `Tails`)* fixed in `2cc5aff` and `4337586`: `tests/test_cli.py` runs both real CLIs as subprocesses. `scripts/coord` runs against tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS` (claim/release, absolute-path refusal, peers, record-peer's real-vs-self conflict output, clean-claim output); `scripts/agent-toggle` runs the clone's own copy of the script inside a tmp `git clone --no-local` of the repository with a local identity and `commit.gpgsign=false` set inside the clone only (the real checkout's global signing untouched): round trip green at both ends with the tree restored exactly, rollback leaving nothing staged or committed, the refusal matrix, and dry-run mutating nothing.
-
-### The toggle rewrites AGENTS.md's chain but not the same chain spelled without backticks in robotnik.md
-**Severity:** nit
-**Where:** `scripts/agent-toggle:117-128` against `.opencode/agents/robotnik.md:83-85` and `:150-154`
-**Problem:** `rewrite_agents_md_chains` replaces the backticked chain string, while robotnik.md's cycle diagram and subagents table write the chain without backticks, so a reviewer disable leaves the delegator's own instructions naming the disabled reviewer.
-**Failure scenario:** `scripts/agent-toggle disable charmy` lands; AGENTS.md shows the four-chain while robotnik.md still ends its cycle diagram at Charmy and lists her fifth in the table; a dispatch attempt is refused at the task-allow level (safe), but the delegator's primary instruction file disagrees with the gate-held chain until someone hand-edits it.
-**Suggested direction:** Extend the rewrite to robotnik.md's two un-backticked chain runs, or record in AGENTS.md section 18 that only AGENTS.md is rewritten and that robotnik.md's "skipped without comment" sentence is the operative rule.
-**Resolution:** *(filled by `Tails`)* fixed in `4337586` and `8a0a237`: the toggle rewrites robotnik.md's cycle-diagram chain runs (fail-closed on a missing run, like the AGENTS.md rewrite), and `8a0a237` removed the other hardcoded chain spellings so there is nothing left to drift: the dispatch prose now points at AGENTS.md section 3 instead of naming the reviewers in sequence, and the subagents table rows dropped the first-through-fifth ordinals. The chain is now spelled in exactly one place per file (the diagram, which the toggle rewrites), pinned by the round-trip test's assertion that the diagram no longer names the disabled reviewer.
-
-### self_name()'s docstring claims a read of the A2A server's advertised name that the code does not do
-**Severity:** nit
-**Where:** `team/coord/__init__.py:43-47`
-**Problem:** The docstring says the fallback is "the team name the A2A server advertises", but the function returns the literal `team-chaotix` and never reads `team.a2a.server`.
-**Failure scenario:** `team/a2a/server.py:59` (`TEAM_NAME`) is changed for a second deployment; announce and query briefs still say `team-chaotix` because the literal never followed the server, and a reader trusting the docstring would not expect that.
-**Suggested direction:** Delete the claim and state it is a fixed literal, or read the server's constant if the dependency direction allows.
-**Resolution:** *(filled by `Tails`)* fixed in `2cc5aff`: `self_name()` now actually reads `team.a2a.server.TEAM_NAME` (imported lazily inside the function, so importing `team.coord` still does not pull the HTTP server), so the docstring's claim is true of the code and a deployment that renames the team changes the coordination name with it.
-
-### enabled_workers is dead code whose docstring says the config gate calls it
-**Severity:** nit
-**Where:** `team/roster/__init__.py:94-97` against `tests/config_gate.py:125`
-**Problem:** No consumer imports `enabled_workers`; the gate recomputes the worker set inline (`expected = set(a for a in enabled if a != DELEGATOR)`), while the docstring says "the config gate checks it", which is not true of the code.
-**Failure scenario:** A future edit changes one spelling (the gate's inline comprehension or the function) and not the other; the module whose stated purpose is that consumers cannot disagree carries two spellings of the worker set, and a reader following the docstring audits the wrong place.
-**Suggested direction:** Have the gate call `enabled_workers(root)` so there is one source of truth, or delete the function.
-**Resolution:** *(filled by `Tails`)* fixed in `aafffc3`: the gate's robotnik-allows check takes the expected worker set from `team.roster.enabled_workers(root)` (the single spelling), so the function has a caller and its docstring is true of the code.
+**First-pass findings (Shadow, 2026-12-08): nine in total — one blocker (a committed disable
+fails selftest, so the toggle cannot ship its own state), five should-fix and three nits — all
+resolved and shipped in the WI-9F fix round. The compact record, one line per finding with its
+severity, where, fix and pinning tests, is in `## Archive` (findings-resolved record); the
+resolution commits are `aafffc3`, `2cc5aff`, `4337586` and `8a0a237`, with the `e05feab`
+residue fix the re-run caught. First-pass verdict: FAIL (the blocker failed the pre-push gate).**
 
 **Verified clean, recorded so the next pass does not redo it.** Every check in the old static gate survives in the derived gate (roster equality in both directions via the union check, allows equality, mode primary, `#low`, question deny, turn caps, the chain pinned to the section-3 fixed-sequence line with the trailing-arrow lookahead, the template checks, and the A2A static-roster check; `temperature: 0` is new), so nothing was silently weakened. `--dry-run` prints exactly the steps the real run performs and mutates nothing. The router rewires correctly around the last enabled review stage and `fix` loops back to the first enabled one; `max_revisions` semantics are unchanged by a shorter chain. The AGENTS.md counts (twelve agents at `AGENTS.md:4`, eleven workers at `AGENTS.md:112`), the template's Compliance placement, this doc's own section order, and robotnik.md's step-4 commands against the real `scripts/coord` argv all agree. No pre-existing issue outside this branch's diff was examined.
 
-VERDICT: FAIL one blocker (the committed disable state fails selftest and therefore the pre-push gate), plus five should-fix and three nit findings, all recorded above
-
 **Re-run pass (Shadow, 2026-12-08, WI-9F fix round at branch tip `b04ce8b`, read-only).** Every
-prior finding above was re-verified against the code in this session, not against the fix-round
-report, and every Resolution line was checked against the commit it names. The originals above
-stand as written; this block records the verified state and the fix round's own new findings.
-
-- **Blocker (roster-derived card count and stage histories): verified resolved.**
-  `tests/test_a2a.py:79-93` derives the card from `enabled_agents()` with the roster union still
-  checked against `KNOWN_ROSTER` and the omochao spot-check conditioned on the roster;
-  `tests/test_cycle.py:38-54` (`expected_history`) derives every stage through `STAGE_AGENT`
-  against the enabled roster, and `e05feab`'s diff is exactly the residue the Resolution
-  describes (the final-stage assertion follows the derived history, `tests/test_cycle.py:106`).
-  Both roster states are pinned by the tmp-tree tests (`test_agent_card_shrinks_with_a_committed_disable`,
-  `test_disabled_non_reviewer_stage_is_skipped`,
-  `test_cycle_without_intake_or_post_review_stages_ends_cleanly`). No hardcoded 12-count or
-  five-stage history remains in the suite (the literal 11 in `tests/test_a2a.py:119` is inside a
-  test that itself parks omochao, so it is a derived count of the tree that test builds).
-- **record-peer self-conflict (should-fix): verified resolved.** `detect_conflicts` takes
-  `exclude_peer` and skips the whole peer (`team/coord/registry.py:257-312`), and
-  `scripts/coord`'s `cmd_record_peer` passes the peer it just recorded, so the check sees this
-  instance's own claims and other peers' claims only. Pinned by
-  `tests/test_cli.py::test_coord_cli_record_peer_reports_real_conflicts_not_itself` (the
-  self-conflict string asserted absent, the real one present) and
-  `tests/test_coord.py::test_detect_conflicts_excludes_a_named_peer`.
-- **Non-reviewer dead stages (should-fix): verified resolved.** `_active_stages`
-  (`team/graph/cycle.py:166-190`) filters every stage by the enabled agent at build
-  (intake/docs/release/archive included, verified against `STAGE_AGENT` in `team/graph/state.py`),
-  the router's continue target is the derived first post-review stage or END
-  (`cycle.py:252-256`), and the module docstring records the without-intake/without-tail
-  behaviour, matching the two pinning tests.
-- **Toggle rollback (should-fix): verified resolved.** The whole mutation sequence is wrapped
-  (`scripts/agent-toggle:337-374`), every `die` path and Ctrl-C runs the restore
-  (`restore`, `:235-267`: snapshot of the touched files, plain `git reset`, move back, parking-dir
-  cleanup), `git reset --hard` appears nowhere in the script (checked by search; only the
-  docstrings say it is gone), and the pre-commit porcelain re-check plus explicit-path commit
-  (`verify_touched_only`, `commit`) behave as the AGENTS.md section 18 text records. Pinned by
-  `tests/test_cli.py::test_toggle_rollback_restores_the_tree`.
-- **Whole-project claim paths (should-fix): verified resolved.** `WHOLE_PROJECT`
-  (`team/coord/registry.py:63`) with `_norm` mapping `.`, the empty string and a bare `/`
-  (`:227-241`) and `_paths_overlap` treating the marker as overlapping every path on the same
-  project (`:244-250`), pinned both directions by
-  `tests/test_coord.py::test_whole_tree_claim_conflicts_with_every_path`. One rarer spelling of
-  the same class survives; new finding N2 below.
-- **CLI subprocess tests (should-fix): verified resolved.** `tests/test_cli.py` runs both shipped
-  CLIs as subprocesses: `scripts/coord` against tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS` (no
-  machine-local state touched, no network) and `scripts/agent-toggle` inside a tmp
-  `git clone --no-local` (local transport, no network) with identity and `commit.gpgsign=false`
-  set inside the clone only, so signing is not needed and the real checkout's global config is
-  not modified. No leaks found; one machine-config portability gap remains, new finding N5 below.
-- **robotnik.md chain rewrites (nit): verified resolved.** `rewrite_robotnik_chains`
-  (`scripts/agent-toggle:155-168`) replaces the un-backticked diagram runs fail-closed, and both
-  runs the file carries (`robotnik.md:83` and `:85`) are covered by the one replace. `8a0a237`
-  de-drifted the rest as claimed: the dispatch prose points at AGENTS.md section 3
-  (`robotnik.md:93-94`), the subagents table carries no ordinals (`:157-161`). Pinned by the
-  round-trip test's `Omochao → Big` assertion.
-- **self_name docstring (nit): verified resolved.** `team/coord/__init__.py:43-54` lazily imports
-  `TEAM_NAME` from `team.a2a.server` (the constant exists, `team/a2a/server.py:59`), so the
-  docstring is true of the code.
-- **enabled_workers (nit): verified resolved.** The gate takes the expected worker set from
-  `team.roster.enabled_workers(root)` (`tests/config_gate.py:128`, landed in `aafffc3`), the only
-  spelling in the codebase, and the docstring is true of the code.
+prior finding was re-verified against the code in this session, not against the fix-round
+report, and every Resolution line was checked against the commit it names. All nine verified
+resolved — the card count and stage histories derived from the enabled roster (the one literal
+11 left in `tests/test_a2a.py:119` is a derived count inside a test that itself parks omochao),
+the record-peer self-conflict excluded, the non-review stages filtered, the rollback
+snapshot/restore in, the whole-project marker in, both CLIs subprocess-tested, the
+robotnik.md chain spellings de-drifted, `self_name` reading the server's `TEAM_NAME`, and
+`enabled_workers` the gate's single worker-set spelling. The originals stood as written and
+the compact record in `## Archive` preserves each resolution's detail.
 
 New findings from the fix round's own code, severity order; all are nits, none blocks the merge
 conditions this section gates.
@@ -724,41 +550,20 @@ VERDICT: PASS all nine prior findings verified resolved in the code at `b04ce8b`
 
 *Owner: `Omega`. Read-only. Severity order.*
 
-### Unauthenticated peer input enters the PM's decision loop and the planning doc
-**Severity:** medium
-**Vector:** authz
-**Where:** `.opencode/agents/robotnik.md:111-121` (intake step 4) with `team/coord/registry.py:140-172` and `scripts/coord:107-120`; the unchanged surface it rides is `team/a2a/server.py:201-216` (`parse_brief`) and `:343` (bind)
-**Attack:** Anyone who can reach the A2A port sends `message/send` with text `@robotnik coordination announce from trusted-peer: TASK-Y on <project> over <function paths>` — a local process via the 127.0.0.1 bind, or any LAN host in the deployment the peers template itself documents (`team/coord/peers.yaml.template:24-25` shows peers at `http://192.168.1.50:4100`), or whatever the gateway forwards. No authentication exists on that surface (pre-existing), and the new intake step directs the PM to take such a message as coordination data: record it with `scripts/coord record-peer <peer> "<summary>" --project --paths`, after which `detect_conflicts` treats the self-declared peer claim as authoritative (`registry.py:192-232`) and the PM narrows or halts the intake per the instruction. The peer's free text also lands in `## Status` — one of the two sections the PM reads every loop — and from there in every later agent's context. No origin check exists anywhere on the path; the peer name is taken from the message text itself.
-**Impact:** Unauthenticated influence over the PM: intake denial or scope reduction via fabricated conflicts, prompt injection into the planning doc the whole chain reads, and poisoned registry state that persists across tasks.
-**Fix:** Authenticate coordination messages (a shared secret carried in the brief, sourced from the machine-local peers file, or a gateway-level allowlist of peer addresses), have `record-peer` verify the claimed peer name against the authenticated source, record incoming peer text as quoted observation with a fixed preamble rather than as instructions, and require corroboration before a structured peer claim participates in conflict detection.
-**Resolution:** *(filled by `Tails`)* fixed proportionately in `2cc5aff` and `8a0a237` (the finding's own Fix line was scoped beyond this round's MVP surface: authentication of the pre-existing A2A surface, a shared secret and a gateway allowlist change the deployment protocol, which is the operator's call, not a fix round's). What landed, matching the dispatch's recorded Fix direction: the registry's data model carries an explicit `verified` flag (`record_peer_activity`, default False for self-declared peer input, True only for exchanges this instance witnessed itself or operator-corroborated claims), `detect_conflicts` reports peer-source conflicts with that flag, the CLI prints a fixed preamble labelling unverified peer claims as recorded-for-awareness and never authoritative, and the robotnik.md intake protocol (step 4) directs that unverified peer claims are recorded and surfaced but narrowing or halting happens only on verified facts (a locally recorded claim) or the operator's call. A fabricated conflict can therefore no longer narrow or halt an intake on its own.
-
-### Coordination activity is instructed into committed, public planning docs with no boundary named
-**Severity:** medium
-**Vector:** secrets (disclosure)
-**Where:** `.opencode/agents/robotnik.md:114` with `AGENTS.md:482-484` (the section-15 protocol: "recording peer activity and conflicts into the planning doc's `## Status`")
-**Attack:** No attacker needed; the protocol's own step is the path. The PM follows step 4 on a shared project and writes peer names, the peer's claims (task ids, project identifiers, function/scope paths), and potentially peer URLs (the peers file's entries are LAN addresses) into `## Status` of a planning doc. Planning docs are committed and pushed — this very doc is +615 lines on this branch — to the public repo.
-**Impact:** Irreversible publication of facts this repo never published before: which peer instances exist, what other teams are working, and the function-path structure of shared projects that may themselves be private. A force-push does not un-publish; forks and caches keep it.
-**Fix:** Name the boundary in step 4 and in AGENTS.md section 15: `## Status` carries the coordination outcome only (claimed, announced, queried, conflicts found or none, narrowed or halted), while peer names, URLs, and the peer's own project/path claims stay in the machine-local registry; the doc never quotes peer text verbatim.
-**Resolution:** *(filled by `Tails`)* fixed in `8a0a237` (the AGENTS.md section-15 boundary sentences landed with `4337586`, which carried the file): robotnik.md intake step 4 and the section-15 protocol bullet both name the boundary — `## Status` carries a public-safe digest of the coordination outcome only (claimed, announced, queried, conflicts found or none, narrowed or halted), peer names, peer URLs and claim text stay in the machine-local registry, and the doc never quotes peer text. The planning template's `## Status` block is unchanged (it is state-independent by design). This is also the fix the Omochao stand-in's low data-minimization finding rides, as its own row records.
-
-### Path-overlap normalization misses `./`-prefixed, absolute, and case-variant spellings, so identical locations never conflict
-**Severity:** low
-**Vector:** input-validation
-**Where:** `team/coord/registry.py:175-189` (`_norm`, `_paths_overlap`, `_overlap`)
-**Attack:** A peer (or a careless PM) records a claim with `--paths ./team/a2a`, or `/home/<user>/AI/projects/<repo>/team/a2a`, or `Team/A2A/` on a case-insensitive checkout, while the local claim reads `team/a2a/`. `_norm` strips only trailing slashes and `_paths_overlap` compares strings, so no overlap is found and both teams work the same tree concurrently — the exact collision the feature exists to prevent — with nothing recorded. This extends Shadow's whole-tree-path finding (a `.` or empty path never conflicts) to a second spelling class rather than duplicating it.
-**Impact:** Silent coordination failure, not a system break.
-**Fix:** Normalize at entry in both `claim` and `record_peer_activity` (strip a leading `./`, refuse absolute paths, compare case-folded or reject mixed-case spellings), or refuse paths that do not start with a known repo-relative shape.
-**Resolution:** *(filled by `Tails`)* fixed in `2cc5aff`, merged with Shadow's whole-tree finding into one normalization function (`_norm`, module docstring records the rules): leading `./` stripped, comparison case-folded (chosen over rejecting mixed-case because a missed conflict is worse than a rare false positive on a case-sensitive checkout, stated in the docstring), absolute and `~`-relative paths refused at record time in both `claim` and `record_peer_activity`. Pinned by `test_leading_dot_slash_and_case_variants_still_conflict`, `test_absolute_and_home_paths_are_refused` and the CLI-level `test_coord_cli_refuses_absolute_paths`.
-
-### The toggle's clean-tree check races its commit: `git commit -a` sweeps concurrent edits in, `git reset --hard` destroys them
-**Severity:** low
-**Vector:** authz (integrity race in an operator tool)
-**Where:** `scripts/agent-toggle:206` (the clean check) → `:224` (the gate) → `:138` (the reset) / `:155` (`commit -a`)
-**Attack:** No attacker; the window is the toggle's own run. The operator saves an edit to any tracked file while the toggle is executing (the gate subprocess takes seconds). If the gate is green, `git commit -a` stages and commits the edit under `chore(agents): disable <name>` — a message that does not describe it, carrying the operator's signature. If the gate is red, `git reset --hard HEAD` deletes the edit silently. The tree was verified clean only once, at the start.
-**Impact:** Silent loss of uncommitted operator work, or unrelated content published inside a mislabelled signed commit.
-**Fix:** After the gate, verify `git status --porcelain` lists exactly the toggle's own expected paths (the moved file pair, robotnik.md, AGENTS.md) and die without committing otherwise; on a red gate restore only those paths instead of a whole-tree `--hard`.
-**Resolution:** *(filled by `Tails`)* fixed in `4337586`, riding the snapshot/restore work as predicted: right before the commit the porcelain status is re-checked and every line must name only the toggle's own paths (both sides of a rename included) or the toggle dies with nothing committed, the commit stages exactly those paths (never `-a`), and the restore (red gate or any other failure) touches only the files the toggle touched, with no `git reset --hard` anywhere. A concurrent edit anywhere else is neither committed nor destroyed; the one unclosable race is a concurrent edit to one of the toggle's own two files, recorded in the script's docstring.
+**First-pass findings (Omega, 2026-12-08): four in total — two medium (unauthenticated peer
+input enters the PM's decision loop and the planning doc, riding the pre-existing
+unauthenticated A2A surface; coordination activity instructed into committed public planning
+docs with no public/internal boundary) and two low (path-overlap normalization missing
+`./`-prefixed, absolute and case-variant spellings; the toggle's clean-tree check racing its
+commit, `git commit -a` sweeping concurrent edits in and `git reset --hard` destroying them) —
+all resolved and shipped in the WI-9F fix round, proportionately: the mediums landed the
+`verified`-flag data model, the fixed unverified preamble, the narrow-or-halt-on-verified-only
+protocol and the public-safe digest boundary (authentication of the pre-existing surface is the
+operator's protocol change, recorded as a follow-up); the lows landed one shared `_norm` and
+the snapshot/restore with no `--hard` anywhere. The compact record, one line per finding with
+severity, vector, where, fix and pinning tests, is in `## Archive` (findings-resolved record);
+the resolution commits are `2cc5aff`, `8a0a237` and `4337586`. First-pass verdict: FAIL (the
+two mediums).**
 
 **Verified clean, recorded so the next pass does not redo it.**
 - The A2A server surface is unchanged by this branch: `git diff origin/main...HEAD -- team/a2a/` is empty; `parse_brief`, task addressing, and the `127.0.0.1` bind (`team/a2a/server.py:343`) are pre-existing, and only `tests/test_a2a.py`'s card count moved (11 → 12). Finding 1 above is what this change adds on top of that surface, not the surface itself.
@@ -771,62 +576,26 @@ VERDICT: PASS all nine prior findings verified resolved in the code at `b04ce8b`
 - No secret shapes in the branch diff: sweeps for token, key, password and private-key shapes match only pre-existing planning-doc prose and the pre-existing gitleaks canary (`.github/actions/gitleaks-action/run.sh:21`); the pre-task commit `3746a68` is three agent-doc files of #cve-automation prose and carries no secret.
 - No CVE is involved in this change, so no #cve-automation query is owed: the channel rule fires on CVE work, and neither the plan nor the implementation names a CVE id.
 
-VERDICT: FAIL two medium findings (unauthenticated peer input into the PM's decision loop and the planning doc; coordination activity instructed into committed public planning docs with no boundary), plus two low findings, all recorded above
-
-**Re-run pass (Omega, 2026-12-08, WI-9F fix round at branch tip `430ed7b`, read-only on code).** Every
-prior finding above was re-verified against the current code with this session's own tool output, not
-against the fix-round report or the Resolution lines. The originals stand as written; this block
-records the verified state and the fix round's own new findings.
-
-- **Unverified peer claims (medium, authz): verified resolved as scoped.** The data model carries
-  the `verified` flag with a False default (`team/coord/registry.py:189`, `:213`), every peer-source
-  conflict carries it out of `detect_conflicts` (`:310`), and the full production caller inventory
-  this session (rg over the whole tree) is `scripts/coord`'s `cmd_record_peer`, which never passes
-  `verified` so a CLI-recorded peer claim always lands False, and `team/coord/__init__.py`'s
-  `_exchange`, whose `verified=True` entries are this instance's own sends carrying no
-  project/paths, so they never participate in conflict detection at all (`registry.py:297` requires
-  paths). No path marks peer claim data verified without local witnessing or operator
-  corroboration; the corroborated route being library-only is Shadow's re-run nit, not duplicated
-  here. The intake protocol narrows or halts on verified facts or the operator's call only, in both
-  places it lives (`robotnik.md:122-127`, AGENTS.md section 15 at `:493-501`), and the CLI labels
-  unverified peer claims in the record-peer output (`scripts/coord:119-121`, `:130-133`). Pinned by
-  `test_peer_claims_default_unverified_and_carry_the_flag` and
-  `test_coord_cli_record_peer_reports_real_conflicts_not_itself`. The deferred-authentication
-  characterization is honest: `git diff origin/main...HEAD -- team/a2a/ team/gateway/` is empty this
-  session, so the unauthenticated surface including the `127.0.0.1` bind
-  (`team/a2a/server.py:325`, `:343`) predates this change and its authentication is genuinely a
-  deployment-protocol decision, not a fix a code round could land. One residual on the claim
-  subcommand is new finding N1 below.
-- **Public/internal boundary (medium, disclosure): verified resolved.** `robotnik.md:115-119`
-  directs a public-safe digest into `## Status` only, with peer names, peer URLs and claim text kept
-  in the machine-local registry and out of committed docs; AGENTS.md section 15 (`:485-490`) carries
-  the same boundary with the publication-is-irreversible rationale. The machine-local side holds:
-  the registry default sits inside the gitignored `.runs/` (`.gitignore:40`), the rendered peers
-  file lives outside the repository, and the committed template carries only commented
-  private-range example entries (read this session). The commit attribution in the Resolution
-  matches the history: `8a0a237` carries only `robotnik.md` and `4337586` carries AGENTS.md
-  (`git show --stat`, both this session). This is also the fix the Omochao stand-in's
-  data-minimization row rides, as that section's re-run records.
-- **Path normalization (low, input-validation): verified resolved for the spellings it names.**
-  `_norm` strips one leading `./` and casefolds (`registry.py:234-241`), `_validate_paths` refuses
-  absolute and `~`-prefixed paths at record time in both `claim` and `record_peer_activity`
-  (`:126-131`, `:141`, `:205-206`), pinned by `test_leading_dot_slash_and_case_variants_still_conflict`,
-  `test_absolute_and_home_paths_are_refused` and `test_coord_cli_refuses_absolute_paths`.
-  Interior-component spellings still escape and are new finding N2 below, a different input set
-  from Shadow's `..` nit.
-- **Toggle race (low, integrity): verified resolved.** The pre-commit porcelain re-check
-  (`scripts/agent-toggle:184-200`, called at `:360`) dies the toggle unless every line names only
-  the toggle's own paths; the commit stages exactly the on-disk touched paths with `git add --`
-  and never `-a` (`:225-230`); the restore is a snapshot of the two edited files, a plain
-  `git reset`, a move of the agent file back, and empty-parking-dir cleanup (`:235-267`), and
-  `git reset --hard` appears nowhere as a command (rg over `scripts/` and `tests/` matched only
-  docstrings and a test comment). Pinned by `test_toggle_rollback_restores_the_tree`. One
-  index-level residual is new finding N3 below.
-
-All four Resolution lines are accurate as written for what they name; none overstates. The one
-incompleteness, not an overstatement: Security 1's Resolution describes the unverified labelling
-in the record-peer output, and the claim subcommand's own output drops the label, recorded as N1
-below rather than read back into the Resolution.
+**Re-run pass (Omega, 2026-12-08, WI-9F fix round at branch tip `430ed7b`, read-only on code).**
+Every prior finding was re-verified against the current code with this session's own tool
+output, not the fix-round report or the Resolution lines. All four verified resolved as scoped:
+the `verified` flag False-by-default with the full caller inventory (only `cmd_record_peer`,
+never passing it, and `_exchange`, whose entries carry no paths and never participate in
+conflict detection), the intake protocol narrowing or halting on verified facts or the
+operator's call only in both places it lives, the CLI labelling unverified peer claims; the
+public-safe digest boundary in force in `robotnik.md:115-119` and AGENTS.md section 15
+`:485-490` with the machine-local side holding (registry inside gitignored `.runs/`,
+`.gitignore:40`, rendered peers file outside the repo, committed template comment-only),
+attribution matching the history (`8a0237` robotnik.md, `4337586` AGENTS.md); `_norm`
+stripping one leading `./` and casefolding with absolute and `~` paths refused at record
+time; and the pre-commit porcelain re-check, explicit-path commit and snapshot/restore with
+no `git reset --hard` anywhere as a command. All four Resolution lines accurate as written,
+none overstates; the one incompleteness (Security 1's Resolution describes the unverified
+labelling in record-peer output while the claim subcommand drops the label) is recorded as
+N1 below rather than read back into the Resolution. The deferred authentication is honest:
+the empty diff over `team/a2a/` and `team/gateway/` confirms the unauthenticated surface
+including the `127.0.0.1` bind predates this change. Residual spelling and index-level gaps
+are the new findings below.
 
 New findings from the fix round's own code, severity order.
 
@@ -890,66 +659,19 @@ applicable as a control scope. GDPR: no personal data is processed (inventory be
 applicable. ISO 27001: no certified scope names this repository; not applicable. The change is
 a python/bash agent-team configuration change; no application data flows.
 
-**Findings**
+**Findings (first pass): one low — data minimization on publication** (Omochao's standing
+general obligations, `.opencode/agents/omochao.md:53-55`: storage and publication; where:
+`.opencode/agents/robotnik.md:114` with `AGENTS.md:482-484`): the intake protocol directed
+machine-local coordination facts (peer names, the peer's project and path claims) into
+`## Status` of committed, public planning docs with no public/internal boundary named, so
+internal project identifiers and multi-team structure could be published without a
+classification check. Recorded as riding `## Security` finding 2 (same boundary); resolved with
+it in `8a0237` + `4337586`, verified in the re-run below. First-pass verdict: FAIL (the one
+low). Compact record in `## Archive`.
 
-| Framework | Control | Where | Gap | Severity | Status |
-|---|---|---|---|---|---|
-| none named (Omochao's standing general obligations, `.opencode/agents/omochao.md:53-55`: storage and publication) | data minimization on publication | `.opencode/agents/robotnik.md:114` with `AGENTS.md:482-484` | the intake protocol directs machine-local coordination facts (peer names, the peer's project and path claims) into `## Status` of committed, public planning docs with no public/internal boundary named, so internal project identifiers and multi-team structure can be published without a classification check | low | open — the fix rides `## Security` finding 2 (same boundary) |
-
-**Data inventory** (verified from the code in this checkout, not from the implementation report):
-
-- **Registry** (`<TEAM_DIR>/.runs/coordination/registry.json`, machine-local, inside the
-  gitignored `.runs/`, overridable with `TEAM_COORD_DIR`): own claims carry task id, project
-  name, function/scope path strings, state, and UTC ISO timestamps (`team/coord/registry.py:102-109`);
-  peer activity carries peer name, event, free-text summary, reachable flag, UTC timestamp, an
-  optional A2A task id, and optional project/paths (`:157-169`).
-- **Peers file** (machine-local `~/.config/team-chaotix/coordination/peers.yaml`, outside the
-  repository, overridable with `TEAM_COORD_PEERS`): peer names plus A2A base URLs
-  (`team/coord/peers.py:33-40`). The in-repo template carries only commented example entries
-  with example private-range IPs; it is never the rendered file.
-- **A2A exchange briefs**: the announce brief carries this instance's name, the task id, the
-  project name, and the function paths (`team/coord/__init__.py:87-90`); the query brief carries
-  the instance name (`:101-102`). Both ride the pre-existing, unauthenticated JSON-RPC surface.
-- **CLI output** (`scripts/coord`): claim details, conflict lists, peer names and summaries, and
-  unreachable-reason exception text; printed to the invoking terminal only.
-- **Committed files added by the change**: the template, agent prompts, code, tests, and this
-  planning doc. No coordination state and no machine-local data is committed by any code path
-  (the registry default is gitignored, the rendered peers file lives outside the repo, and the
-  tests pin both to tmp paths, `tests/test_coord.py:33-38`).
-- **Personal, cardholder, or health data: none.** Verified by enumerating every field the new
-  code writes (the four groups above are the complete set) and sweeping the branch diff for
-  credential and personal-data shapes, which matched only pre-existing planning-doc prose and a
-  pre-existing gitleaks canary. Every value is a machine, task, project, or agent identifier
-  plus machine timestamps; nothing identifies a natural person, and no account, card, or health
-  data exists anywhere in the change.
-
-**Discrepancy noted, not assessed:** the brief context described this repository as Apache-2.0;
-the LICENSE at HEAD in this checkout reads MIT, Copyright (c) 2026 Howard. The licence verdict is
-Charmy's; the verified fact is recorded here because the compliance pass was handed the wrong
-premise.
-
-**Verdict:** findings *(fail-closed)* — one low finding, open, whose fix is the same boundary fix
-as `## Security` finding 2; no in-scope framework control is violated, and the data inventory is
-verified clean of personal, cardholder, and health data
-
-VERDICT: FAIL one low finding (publication boundary for coordination data), resolved by the same fix as Omega's disclosure finding in `## Security`
-
-**Re-run pass (Omega standing in for `Omochao`, 2026-12-08, WI-9F fix round at branch tip `430ed7b`,
-read-only on code).** Same stand-in mapping as the first pass; every claim below was re-verified
-against the current code in this session, not carried over from the fix-round report.
-
-**Data-minimization row: resolved, verified landed.** The boundary the row names is in force in
-both places the protocol lives: `robotnik.md:115-119` (intake step 4 directs a public-safe digest
-into `## Status` only, with peer names, peer URLs and claim text kept in the machine-local registry)
-and AGENTS.md section 15 at `:485-490` (the same boundary, with the publication-is-irreversible
-rationale). The machine-local side holds mechanically: the registry default sits inside the
-gitignored `.runs/` (`.gitignore:40`), the rendered peers file lives outside the repository
-(`team/coord/peers.py:33-40`), and the committed template carries only commented private-range
-example entries. The row's own note that it rides `## Security` finding 2 holds: both landed in
-`8a0a237` and `4337586` as that section's re-run verified against the commit stats.
-
-**Data inventory, re-stated from the current diff (verified, not assumed).** The complete set of
-values the change's code writes, enumerated this session:
+**Data inventory (verified from the code in this checkout, restated from the current diff
+after the fix round; this supersedes the first-pass inventory, which the fix round's `verified`
+flag and the moved line numbers made stale):**
 
 - **Registry** (machine-local, inside gitignored `.runs/`, `TEAM_COORD_DIR`-overridable): own
   claims carry task id, project, function path strings, state, and UTC timestamps
@@ -971,17 +693,29 @@ values the change's code writes, enumerated this session:
   is disabled inside the clone only via clone-scoped `git config` (`tests/test_cli.py:101-119`),
   never globally and never on the real checkout, verified in the code this session.
 
-**Personal, cardholder, or health data: still none.** Re-verified two ways: `gitleaks detect` over
+**Personal, cardholder, or health data: none, re-verified two ways.** `gitleaks detect` over
 the whole 25-commit branch range (240 KB) found no leaks, and targeted sweeps for cardholder, PHI,
 personal-data and email shapes over every new file matched only the compliance agent's own role
 prose (framework descriptions in `.opencode/agents/omochao.md`). Every value is a machine, task,
 project, or agent identifier plus machine timestamps; nothing identifies a natural person.
 
-**Frameworks: still none named by the task, still not applicable.** PCI DSS (no cardholder data
-environment, per the inventory above), HIPAA (no protected health information), SOC 2 (no customer
-data; machine-local coordination state and agent configuration only), GDPR (no personal data), ISO
-27001 (no certified scope names this repository). The change remains a python/bash agent-team
-configuration change with no application data flows.
+**Discrepancy noted, not assessed:** the brief context described this repository as Apache-2.0;
+the LICENSE at HEAD in this checkout reads MIT, Copyright (c) 2026 Howard. The licence verdict is
+Charmy's; the verified fact is recorded here because the compliance pass was handed the wrong
+premise.
+
+**Re-run pass (Omega standing in for `Omochao`, 2026-12-08, WI-9F fix round at branch tip
+`430ed7b`, read-only on code; same stand-in mapping, every claim re-verified against the
+current code in this session, not carried over from the fix-round report).** The
+data-minimization row is resolved, verified landed: the boundary it names is in force in both
+places the protocol lives (`robotnik.md:115-119` and AGENTS.md section 15 `:485-490`, with the
+publication-is-irreversible rationale), the machine-local side holds mechanically (registry
+default inside gitignored `.runs/` at `.gitignore:40`, rendered peers file outside the
+repository per `team/coord/peers.py:33-40`, committed template comment-only), and the row's
+note that it rides `## Security` finding 2 holds — both landed in `8a0237` and `4337586`, as
+that section's re-run verified against the commit stats. The first-pass verdict (FAIL, one
+open low) is superseded by this pass. Frameworks: still none named by the task, still not
+applicable; the applicability assessment above stands.
 
 **New compliance findings from the fix round: none.** The security re-run's three new findings
 (the claim-output labelling gap, the interior path spellings, the rollback unstaging) carry no
@@ -998,48 +732,26 @@ VERDICT: PASS the one open finding (publication boundary) is verified resolved i
 source repository and the ref used, never from a copy in this repo. Runs the machine gate; the
 gate is evidence, and this section records it. Never grants or refuses an exception.*
 
-*Pass of 2026-12-08, one pass, read-only on code. Every fact below was re-verified against this
-checkout with tool output from this session (sequential-reviews rule); the security and compliance
-passes' claims were treated as context, not evidence.*
-
-**Project license:** MIT — appropriate. Root `LICENSE` at HEAD reads MIT, `Copyright (c) 2026
-Howard` (read this session); `git log --follow -- LICENSE` shows exactly one commit, the initial
-commit `a1b665f`, so the root licence has never changed; `git diff origin/main...HEAD -- LICENSE
-team/licenses/` is empty, so the change under review alters none of the licence state. MIT is on
+**First pass (2026-12-08, one pass, read-only on code, sequential-reviews rule; every fact
+re-verified and restated by the re-run below, which supersedes this block's narration):**
+project licence MIT, appropriate — root `LICENSE` at HEAD reads MIT, `Copyright (c) 2026
+Howard`, exactly one commit in its history (the initial commit `a1b665f`, `git log
+--follow`), untouched by the branch (empty diff over `LICENSE` and `team/licenses/`), and on
 the house policy's approved code list (`team/licenses/policy.yaml`, `approved.code`, "The
-default."), so an MIT root is an approved outcome for team-originated code, not an exception.
-
-**Imported code**
-
-| Component | Source (repo @ ref) | License (verified at) | Obligations met | Status |
-|---|---|---|---|---|
-| none — see note | — | — | — | pass |
-
-No third-party code is imported by the change. `git diff origin/main...HEAD --
-team/requirements.txt` is empty, so no dependency changed. Every import in the new python
-(`team/roster/__init__.py`, `team/coord/__init__.py`, `team/coord/registry.py`,
-`team/coord/peers.py`, `tests/test_toggle.py`, `tests/test_coord.py`) is stdlib, PyYAML, pytest
-(tests only), or this repo's own modules, enumerated by rg this session. No new file carries a
-foreign licence header or attribution obligation: a repo-wide sweep for licence-identifier strings
-matched only pre-existing test fixtures and planning-doc prose, none of them in a file added by
-this branch. No copied-in code was found; the new files' docstrings and comments reference this
-repo's own paths and this TASK-0042 doc, with no upstream markers.
-
-**Machine gate:** `PATH=/var/folders/wy/sq1d76dx3zn4lmx3vkxt8hym0000gn/T/opencode/team-chaotix-venv/bin:$PATH
-scripts/licence-check; echo "exit=$?"` (exit 0 `PASS` · 6 `POLICY_EXCEPTION` · 7 `BLOCK` ·
-8 `HARD_STOP`)
-
-**Outcome:** not readable in this pass. The command above was refused by the dispatching harness's
-bash policy before the scanner could run, as were two further invocation forms tried this session
-(bare `scripts/licence-check`, and `python3 team/licenses/core.py .`); no allow pattern in this
-role's command rules reaches the scanner or a python interpreter, so no invocation form exists and
-no exit code was produced. Corroborating context, not this pass's evidence: CI runs the identical
-scanner on pull requests touching `team/**` or `scripts/**` (`.github/workflows/licence-check.yml`
-via `.github/actions/licence-gate/run.sh`), which this branch does, and `tests/selftest.sh:96-100`
-runs the gate in every selftest and fails on any non-zero exit. A static reading of the scanner
-(`team/licenses/core.py`) and policy this session says the repo's declarations (an approved MIT
-root; MIT test-fixture strings) produce `PASS`, but a reading is not a run, and this section does
-not assert a gate outcome it did not observe.
+default."), so an MIT root is an approved outcome, not an exception. No third-party code
+imported by the change (`team/requirements.txt` diff empty; every import in the new python
+stdlib, PyYAML, pytest (tests only) or this repo's own modules, enumerated by rg; no foreign
+licence header, attribution obligation or copied-in code in any file the branch adds). Machine
+gate command: `PATH=<venv> scripts/licence-check; echo "exit=$?"` (exit 0 `PASS` · 6
+`POLICY_EXCEPTION` · 7 `BLOCK` · 8 `HARD_STOP`). Two findings, both superseded by the re-run
+(compact records in `## Archive`): 1, the machine gate not runnable under this role's bash
+policy (three invocation forms refused before execution) — a harness permission gap, not a
+property of the repository, which the re-run discharged via the twice-recorded same-tip run;
+2, stale Apache-2.0 prose against the MIT root (`tests/selftest.sh:97` "Apache-2.0 root",
+`team/licenses/policy.yaml:36` "Team Chaotix itself is Apache-2.0", both pre-existing, neither
+affecting the gate's verdict) — fixed prose-only in `f902ed7`. Exceptions recorded: none (no
+avoid-list licence, no copyleft mix; the root is permissive MIT). First-pass verdict: FAIL,
+fail-closed — no gate outcome recordable without a run, though the substance pointed at `PASS`.
 
 **Declarations**
 
@@ -1050,36 +762,8 @@ not assert a gate outcome it did not observe.
 | `pyproject.toml` / `setup.cfg` / `package.json` / `Cargo.toml` / `NOTICE` / `COPYING` | do not exist at the root | glob this session: none |
 | `tests/test_licence.py:53` and `:110` | MIT and GPL-3.0-only strings inside Python string-literal test fixtures | this repo, read this session; test data, not declarations (first recorded by TASK-0041, re-verified) |
 
-**Findings**
-
-1. **The machine gate could not be run, so no gate outcome can be recorded.** Every invocation form
-   of `scripts/licence-check` is denied to this role by the dispatching harness's bash policy
-   (three forms tried this session, all refused by the default rule before execution). This is a
-   harness permission gap, not a property of the repository under review; nothing in the repo
-   blocks a `PASS`. What would settle it: the operator grants this role an allow rule for the
-   scanner invocation, or runs the gate himself, and a follow-up licence pass records the exit
-   code. Until a run is readable, the DoD licence box (gate outcome `PASS` or a recorded
-   `POLICY_EXCEPTION`) is unmet, and that is the reason this verdict is findings.
-2. **Stale Apache-2.0 prose against an MIT root** *(nit; resolves the flag the security and
-   compliance passes raised)*. The true state: the root licence is MIT and always has been
-   (single-commit history above), and the house policy approves MIT roots, so there is no licence
-   violation and no exception. The stale prose: `tests/selftest.sh:97` comments "The repo itself
-   must pass its own gate (Apache-2.0 root)" and `team/licenses/policy.yaml:36` says in its
-   Apache-2.0 note "Team Chaotix itself is Apache-2.0". Both are wrong about this repo and both
-   are pre-existing: this branch's diff touches neither (the selftest diff here is only the
-   YAML-template loop). Neither affects the gate's verdict, because the gate reads the LICENSE
-   text, not the prose. Worth correcting in a follow-up so the next pass is not handed the same
-   wrong premise this one was.
-
-**Exceptions recorded:** none. No avoid-list licence appears in the change or in the repo's
-declarations, and no copyleft mix exists (the root is permissive MIT).
-
-**Verdict:** findings *(fail-closed)* — the machine gate could not be read this pass (finding 1),
-so no gate outcome is recorded, even though every substantive check is clean: the project licence
-is MIT and approved, unchanged and untouched by the change, and the change imports no third-party
-code. The substance points at `PASS`; the evidence rule forbids recording it without a run.
-
-VERDICT: FAIL one finding (the machine gate is not runnable by this role in this harness; all substantive checks clean, so the resolution is an execution route rather than a code fix)
+The two first-pass findings and their resolutions are recorded compactly in the first-pass
+block above and in `## Archive`; the re-run block below is the operative record of both.
 
 **Re-run pass (Charmy, 2026-12-08, fix round landed, branch tip `1dac8d5`, read-only on code).**
 Every fact below was re-verified against this checkout with this session's own tool output
@@ -1158,29 +842,44 @@ VERDICT: PASS both first-pass findings resolved (the stale Apache-2.0 prose fixe
 
 *Owner: `Big`. Verdicts, never raw log dumps.*
 
-**Workflow run:**
+**First pass (Big, 2026-12-08, at the D2 tip, every number from this session's own runs):**
+selftest 82 checks, exit 0, every leg green or a named suite-declared skip; pytest 52 of 52
+with per-file collection reconciliation (six files: `test_toggle.py` 8, `test_coord.py` 15,
+`test_cycle.py` 7, `test_a2a.py` 7, `test_licence.py` 9, `test_portless.py` 6, collection
+counts equal to pass counts file by file, nothing collected and dropped); compile (bash +
+python syntax) and linter (shellcheck at `-S warning`, present on this machine at
+`/opt/homebrew/bin/shellcheck` — the brief's absent-shellcheck expectation was stale, corrected
+here) legs green; integration green over the same 52 tests (fake-runner cycle runs end to end,
+A2A server live on ephemeral ports, coordination against an in-process fake peer, config gate
+as a subprocess on tmp case trees; no model call, no real peer, matching the plan's
+validation scope); the config gate green on the real tree (`config-gate: derived roster OK
+(12 enabled, 0 disabled)` plus the disabled-agent simulations, all in tmp `TEAM_DIR` trees);
+the licence gate green twice (selftest leg `selftest: licence-check OK` and a direct run
+`licence-check: /Users/hvanderwal/Documents/projects/team-chaotix (PASS)`, exit 0 — the
+machine-gate outcome `## License (Charmy)` could not read under its own role's command
+rules); Sparky tests NOT RUN, not applicable (host python and bash, no OS-specific behaviour,
+no UI; no Rocky VM was owed). Everything requested ran except the gateway selftest leg,
+skipped by the suite itself on this machine (binary absent at the selftest default path
+`/usr/local/bin/agentgateway`, `tests/selftest.sh:105`), named as skipped, not passed;
+nothing requested was silently dropped. First-pass verdict: PASS on every check this box
+owns; the re-run block below supersedes it with the final 103 checks / 73 tests at the
+fix-round tip. Compact record in `## Archive`.
 
-| Check | What it exercises | Result | Notes |
-|---|---|---|---|
-| compile | bash and python syntax over every changed script and module (selftest syntax leg) | PASS | `selftest: bash + python syntax OK` |
-| linter | shellcheck at `-S warning` over scripts and workflows (selftest leg) | PASS | `selftest: shellcheck OK`. shellcheck is present on this machine (`/opt/homebrew/bin/shellcheck`), so the leg ran and passed; the brief's expectation of an absent-shellcheck skip was stale and is corrected here |
-| unit tests | pytest over `tests/` (six files) | PASS | 52 passed, 0 failed, 0 skipped. Per file: `test_toggle.py` 8, `test_coord.py` 15, `test_cycle.py` 7, `test_a2a.py` 7, `test_licence.py` 9, `test_portless.py` 6; `--co -q` collection counts equal the pass counts file by file, so nothing was collected and then dropped |
-| integration tests | cycle runs end to end with a fake runner (clean, fix-recover, halt, checkpoint resume, disabled reviewer), A2A server live on ephemeral ports (card, task round trip), coordination against an in-process fake peer, config gate as a subprocess on tmp case trees | PASS | the same 52 tests; no model call and no real peer anywhere, matching the plan's validation scope (live multi-instance behaviour is the operator's later deployment) |
-| Sparky tests | Rocky Linux UI | NOT RUN | not applicable. The change is host python and bash with no OS-specific behaviour and no UI, per this doc's own environment block; no Rocky VM was provisioned for this pass and none was owed |
-| config gate (the DoD box this section verifies) | derived roster, allows, chain, template, A2A statics, on the real tree and on disabled-agent case trees | PASS | real tree `config-gate: derived roster OK (12 enabled, 0 disabled)` plus four more OK lines inside the selftest; the with-a-disabled-agent path is exercised by `tests/test_toggle.py::test_disabled_worker_passes`, `::test_disabled_reviewer_passes_with_chain_rewrite`, `::test_omochao_disable_simulation` (gate green and the cycle omits `review_omochao`) and `tests/test_cycle.py::test_disabled_reviewer_is_absent_from_the_cycle`, all in tmp `TEAM_DIR` trees, real tree untouched |
-| licence gate (selftest leg) | `scripts/licence-check` on this repo | PASS | exact selftest line seen this session: `selftest: licence-check OK`. Run directly as well: `licence-check: /Users/hvanderwal/Documents/projects/team-chaotix (PASS)`, exit 0. This is the machine-gate outcome `## License (Charmy)` could not read under its own role's command rules |
+Two FAIL-shaped observations are recorded, neither a failure of a check run against this branch's diff:
 
-**Checks requested vs run:** the request was the full selftest (all its legs: syntax, shellcheck, yaml, json, no-turn-caps, config gate, pytest, licence gate, gateway selftest) plus the three suite areas (per-file pytest with collection counts, the licence gate leg, the disabled-agent coverage check). All of it executed except one selftest leg: the gateway selftest was **SKIPPED by the suite itself** on this machine, because the binary is not at the selftest's default path (`/usr/local/bin/agentgateway`, `tests/selftest.sh:105`); it is named here as skipped, not passed. A binary does exist at `/Users/hvanderwal/bin/agentgateway` (agentgateway 1.5.0, Mach-O arm64), so I ran that leg out of band with `AGENTGATEWAY_BIN` pointed at it; it FAILED, recorded under verdict item 2 below. Nothing requested was silently dropped. The canonical run's own line, re-measured this session from the repo root with the venv PATH: `SELFTEST: 82 checks passed`, exit 0 (baseline 55/28 before the change, 65/37 after D1, 82/52 after D2, 82/52 now; growth only, the CI min-count assertion of 40 stays satisfied).
-
-**Verdict:** PASS on every check this box owns, against the twelve-enabled tree this branch lands. Selftest 82 checks, exit 0; pytest 52 of 52 with the per-file reconciliation above; licence gate green twice (selftest leg and a direct run, exit 0, `PASS`); config gate green on the real tree and on every disabled-agent simulation the suite builds. All numbers in this section were re-measured from my own runs this session, not taken from the D1/D2 records.
-
-Two FAIL-shaped observations are recorded, neither a failure of a check I ran against this branch's diff:
-
-1. **A committed disable turns selftest red at the pytest layer. Confirmed empirically this session, not only from Shadow's report.** I built a tmp `TEAM_DIR` tree with `omochao` parked in `.opencode/agents.disabled/` (11 enabled) and ran `tests/test_a2a.py -k card` against it: `test_agent_card_matches_roster_files` FAILED at its hardcoded `assert len(skill_ids) == 12` (`tests/test_a2a.py:72`), and `tests/test_cycle.py:78-83` pins the full five-reviewer stage history the same way against the real tree (conftest points `TEAM_DIR` at this checkout). This is Shadow's recorded blocker in `## Review` with its Resolution line unfilled, a code bug in this branch's own test files, and it goes to `Tails`. Impact on the box this section verifies: the DoD's "config gate with and without a disabled agent" is machine-verified in simulation only (the four tests named in the table); a real `scripts/agent-toggle disable` commit would fail the pre-push selftest, so DoD box 4 is not met end to end until that blocker clears.
+1. **A committed disable turned selftest red at the pytest layer — Shadow's recorded blocker,
+   confirmed empirically.** A tmp `TEAM_DIR` tree with `omochao` parked in
+   `.opencode/agents.disabled/` (11 enabled) failed `test_agent_card_matches_roster_files`
+   at its hardcoded `assert len(skill_ids) == 12` (`tests/test_a2a.py:72`), and
+   `tests/test_cycle.py:78-83` pinned the full five-reviewer stage history the same way; a
+   real `scripts/agent-toggle disable` commit would therefore have failed the pre-push
+   selftest, leaving DoD box 4 unmet end to end. Resolved by `aafffc3` + `e05feab` (card
+   count and stage histories now derived from the enabled roster) and re-verified
+   empirically in the re-run block below.
 
 2. **The gateway selftest leg, skipped by the suite on this machine, fails when actually exercised.** With `AGENTGATEWAY_BIN=/Users/hvanderwal/bin/agentgateway bash team/gateway/gateway.sh selftest`: exit 1, `Error: gateways.default: unknown field 'bindAddress' at line 1 column 63` (the template carries `bindAddress` at `team/gateway/agentgateway.yaml.template:19,22`; agentgateway 1.5.0 rejects it, so the LLM endpoint never comes up and the A2A probe gets no adapter answer). `git diff origin/main...HEAD -- team/gateway/` is empty, so the template is unchanged by this branch and the mismatch is pre-existing version drift between the committed template and the binary on this machine, plus a selftest default path that does not match where this machine's binary lives. A harness and environment finding that stays with `Big` for routing as a follow-up task; it does not block this change.
 
-Machine-verified and human: every row in the table above is machine-verified from runs in this session. The human checks the plan names (the operator reading the README coordination and toggle sections, and live multi-instance behaviour once a second instance is deployed) are not rows in this table and remain with the operator, as `## Plan`'s validation block already records.
+Machine-verified and human: every check in the first-pass record above is machine-verified from runs in that session. The human checks the plan names (the operator reading the README coordination and toggle sections, and live multi-instance behaviour once a second instance is deployed) are not checks in this section and remain with the operator, as `## Plan`'s validation summary already records.
 
 **Re-run block (WI-9F fix round re-verified at tip `e505dfa`, 2026-12-08, `Big` stand-in; code state `e05feab` with planning-doc commits after; every number below re-measured from my own runs this session, none copied from the fix round's or the reviewers' entries):**
 
@@ -1281,4 +980,38 @@ user said are never deleted.*
 
 | Date | What was pruned or compressed | Rough size |
 |---|---|---|
-| | | |
+| 2026-12-08 | `## Plan`: the WI-1..WI-12 work-breakdown table (every item executed; the compact as-executed summary stays in `## Plan`, outcomes recorded in `## Implementation` and `## Test Results`) | ~25 lines |
+| 2026-12-08 | `## Plan`: the critical-path, validation and rollback blocks, superseded by completion and the merge as `fdb73f0` (rollback shape and baseline counts preserved in the Plan summary; the dispatch-time note to Robotnik was spent at dispatch) | ~30 lines |
+| 2026-12-08 | `## Implementation`: D1/D2 dispatch-unit labels on the changes-table rows and commit lines, plus the two intermediate checks-run blocks (65/37, 82/52) compressed into one block; the final 103/73 record is kept in the WI-9F block, `## Test Results` and `## Release` | ~20 lines |
+| 2026-12-08 | `## Implementation`: the WI-9F per-finding commit mapping (moved to the findings-resolved record below) and the checks-run detail duplicated with `## Test Results`' re-run (scenario detail kept there) | ~20 lines |
+| 2026-12-08 | `## Review`: the nine resolved first-pass findings, their FAIL verdict and the re-run's verification block, compressed to the findings-resolved record below; the re-run's five new nits (unresolved, empty resolutions) and the final PASS verdict stay in place | ~135 lines |
+| 2026-12-08 | `## Security`: the four resolved first-pass findings, their FAIL verdict and the re-run's verification block, compressed to the findings-resolved record below; the three new findings N1-N3 (unresolved) and the final PASS verdict stay in place | ~90 lines |
+| 2026-12-08 | `## Compliance (Omochao)`: the first-pass findings table, the first-pass data inventory (superseded by the post-fix restatement, which is the one kept), the first-pass verdict and the re-run's duplicate restatement | ~65 lines |
+| 2026-12-08 | `## License (Charmy)`: the first-pass narration (determination facts restated by the re-run, the outcome-not-readable paragraph, both finding entries, the first verdict) compressed to one first-pass record; the declarations table and the re-run block stay intact | ~70 lines |
+| 2026-12-08 | `## Test Results`: the first-pass per-leg table and checks-requested paragraph (the intermediate 82/52 run) compressed to one paragraph; observation 1 (resolved blocker) compressed to its resolution; the gateway-drift observation 2 kept in full as the live follow-up's evidence | ~25 lines |
+
+**Findings resolved and shipped (compact record, pruned from `## Review`, `## Security`, `## License (Charmy)` and `## Compliance (Omochao)` first-pass entries, 2026-12-08).** Every resolution below was verified against the code by the respective re-run passes at `b04ce8b` (Shadow), `430ed7b` (Omega, Omochao stand-in), `e505dfa` (Big) and `1dac8d5` (Charmy); each line keeps the finding's severity, where, fixing commit and pinning tests.
+
+- **Shadow 1 (blocker):** the committed disable state failed selftest — the pytest layer was pinned to all-enabled (hardcoded `assert len(skill_ids) == 12` at `tests/test_a2a.py:72`, full five-reviewer history at `tests/test_cycle.py:78-83`), so any sanctioned disable turned the pre-push gate red. Fixed in `aafffc3` + `e05feab`: the card count equals the enabled set (roster union still checked against `KNOWN_ROSTER`, omochao spot-check conditioned on the roster) and the clean-cycle history derives from the enabled roster through `STAGE_AGENT`; the `e05feab` half is the residue the empirical re-run caught (non-review stage names still hardcoded in the expected history). Pinned by `test_agent_card_matches_roster_files`, `test_agent_card_shrinks_with_a_committed_disable`, `test_disabled_non_reviewer_stage_is_skipped`, `test_cycle_without_intake_or_post_review_stages_ends_cleanly`.
+- **Shadow 2 (should-fix):** `record-peer` reported a conflict with the peer it just recorded (`scripts/coord:113-119` with `team/coord/registry.py:213-231`), so a clean intake got narrowed or halted over a nonexistent conflict. Fixed in `2cc5aff`: `detect_conflicts` gained `exclude_peer` and the CLI passes the just-recorded peer. Pinned by `test_coord_cli_record_peer_reports_real_conflicts_not_itself` and `test_detect_conflicts_excludes_a_named_peer`.
+- **Shadow 3 (should-fix):** disabling a non-reviewer left cycle stages wired to an agent with no file (`team/graph/cycle.py:160-192`; the toggle refused only robotnik/amy/tails), a dead release stage completing the cycle as success. Fixed in `aafffc3`: `_active_stages` filters every stage by the enabled roster at graph build, the router's continue target is the derived first post-review stage or END, and the module docstring records the without-intake/without-tail behaviour. Pinned by `test_disabled_non_reviewer_stage_is_skipped` and `test_cycle_without_intake_or_post_review_stages_ends_cleanly`.
+- **Shadow 4 (should-fix):** rollback existed only for a red gate; every other mid-toggle failure stranded a half-applied tree (`scripts/agent-toggle:117-158`). Fixed in `4337586`: any failure after the first mutation restores exactly the touched files from a snapshot plus a plain `git reset` (mixed) and a file move back; `git reset --hard` is gone entirely. Pinned by `test_toggle_rollback_restores_the_tree`.
+- **Shadow 5 (should-fix):** whole-project claim paths (`.`, `""`, `/`) never conflicted with anything (`team/coord/registry.py:175-189`). Fixed in `2cc5aff`: those spellings normalize to a `WHOLE_PROJECT` marker overlapping every path on the same project; refusing was rejected because `.` is the natural whole-checkout spelling the CLI help invites and a peer's whole-tree claim still needs somewhere to land. Pinned by `test_whole_tree_claim_conflicts_with_every_path`.
+- **Shadow 6 (should-fix):** the two new CLIs had no automated coverage (the tests re-implemented the toggle's steps by hand and never ran `scripts/coord`). Fixed in `2cc5aff` + `4337586`: `tests/test_cli.py` runs both shipped CLIs as subprocesses, the toggle inside a tmp `git clone --no-local` with clone-scoped identity and `commit.gpgsign=false` (global signing untouched).
+- **Shadow 7 (nit):** the toggle rewrote AGENTS.md's backticked chain but not the same chain spelled without backticks in robotnik.md's diagram and table. Fixed in `4337586` + `8a0a237`: the diagram's chain runs are rewritten fail-closed and the other spellings removed (dispatch prose points at AGENTS.md section 3, table ordinals dropped), so the chain is spelled exactly once per file. Pinned by the round-trip test's `Omochao → Big` assertion.
+- **Shadow 8 (nit):** `self_name()`'s docstring claimed a read of the A2A server's advertised name the code never did (`team/coord/__init__.py:43-47`). Fixed in `2cc5aff`: the function lazily imports `TEAM_NAME` from `team.a2a.server`, so a renamed deployment changes the coordination name with it and the docstring is true.
+- **Shadow 9 (nit):** `enabled_workers` was dead code whose docstring said the config gate calls it. Fixed in `aafffc3`: the gate's robotnik-allows check takes the worker set from `team.roster.enabled_workers(root)`, the single spelling.
+- **Omega 1 (medium, authz):** unauthenticated peer input entered the PM's decision loop and the planning doc, riding the pre-existing unauthenticated A2A surface (the `127.0.0.1` bind, `team/a2a/server.py:343`) — fabricated conflicts could narrow or halt an intake, prompt injection into `## Status`, poisoned registry state. Fixed proportionately in `2cc5aff` + `8a0a237`: the registry carries an explicit `verified` flag (False for self-declared peer input, True only for locally witnessed or operator-corroborated entries), `detect_conflicts` reports the flag, the CLI labels unverified peer claims, and the intake protocol narrows or halts on verified facts or the operator's call only. Full authentication of the surface (shared secret, gateway allowlist) is the operator's deployment-protocol change, recorded as the follow-up this doc's `## Status` names. Pinned by `test_peer_claims_default_unverified_and_carry_the_flag`, `test_coord_cli_record_peer_reports_real_conflicts_not_itself`.
+- **Omega 2 (medium, disclosure):** coordination activity was instructed into committed, public planning docs with no boundary named — irreversible publication of peer names, claims and URLs. Fixed in `8a0237` (AGENTS.md text in `4337586`): `## Status` carries a public-safe digest of the coordination outcome only; peer names, URLs and claim text stay in the machine-local registry; the doc never quotes peer text. This is also Omochao's data-minimization row below. Verified with the machine-local side holding (registry inside gitignored `.runs/` at `.gitignore:40`, rendered peers file outside the repo, committed template comment-only).
+- **Omega 3 (low, input-validation):** path-overlap normalization missed `./`-prefixed, absolute and case-variant spellings, so identical locations never conflicted. Fixed in `2cc5aff`, merged with Shadow 5 into one `_norm`: leading `./` stripped, comparison case-folded (a missed conflict judged worse than a rare false positive on a case-sensitive checkout, stated in the docstring), absolute and `~`-relative paths refused at record time in both `claim` and `record_peer_activity`. Pinned by `test_leading_dot_slash_and_case_variants_still_conflict`, `test_absolute_and_home_paths_are_refused`, `test_coord_cli_refuses_absolute_paths`.
+- **Omega 4 (low, integrity race):** the toggle's clean-tree check raced its commit — `git commit -a` swept a concurrent operator edit into a mislabelled signed commit, a red-gate `git reset --hard` destroyed it. Fixed in `4337586`, riding the snapshot/restore: pre-commit porcelain re-check naming only the toggle's own paths, explicit-path staging (never `-a`), restore touching only the toggle's files; the unclosable same-path race is recorded in the script's docstring. Pinned by `test_toggle_rollback_restores_the_tree`.
+- **Charmy 1 (finding):** the machine licence gate could not be run under this role's bash policy (three invocation forms refused) — a harness permission gap, not a repo property. Discharged, not code-fixed: the twice-recorded same-tip run (selftest leg and direct run, both `PASS` exit 0, recorded in `## Test Results`) is readable evidence at the identical tip, verified by the empty code diff between `e505dfa` and `1dac8d5`. The role's own execution gap stands as a recorded limitation.
+- **Charmy 2 (nit):** stale Apache-2.0 prose against the MIT root (`tests/selftest.sh:97` "Apache-2.0 root"; `team/licenses/policy.yaml:36` "Team Chaotix itself is Apache-2.0", both pre-existing). Fixed prose-only in `f902ed7`: the selftest comment now reads "MIT root" and the policy note now names MIT; the gate invocation is byte-identical across the hunk and the policy's `when:` prose is a field the scanner never reads, verified by reading `core.py`.
+- **Omochao (stand-in Omega), 1 (low):** data minimization on publication — machine-local coordination facts directed into `## Status` of committed public docs with no classification check. Rode Omega 2 and resolved with it in `8a0237` + `4337586`, verified in the Compliance re-run at `430ed7b`.
+
+**WI-9F fix-round commit-to-finding mapping (pruned from `## Implementation`, 2026-12-08):**
+`aafffc3` — Shadow 1, 3, 9 (tests blocker, all-stage cycle filtering, gate worker-set spelling);
+`2cc5aff` — Shadow 2, 5, 8 and Omega 1, 3 (plus Security 1's `verified` data model, the coord half of Shadow 6);
+`4337586` — Shadow 4, 7 and Omega 2, 4 (plus the toggle half of Shadow 6 and the AGENTS.md section-15/18 text);
+`8a0a237` — the boundary and protocol docs for Omega 1/2 and Shadow 7's de-drift;
+`f902ed7` — Charmy 2; `e05feab` — the whole-cycle-history residue of Shadow 1/3, found by Big's empirical re-run.
