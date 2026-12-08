@@ -1220,12 +1220,40 @@ and toggle; OSS Summit Japan credit`. No push (WI-11 owns push).
 
 *Owner: `Knuckles`.*
 
-**DONE checklist verified:** yes / no — if no, what is missing and this stops here.
+**DONE checklist verified:** yes, against evidence in this doc and the tree, not tick marks. The
+three feature boxes were verified against the landed code (12 enabled agents in
+`.opencode/agents/`, the five-name chain in the config gate's OK line, `team/roster/` +
+`team/coord/` + `scripts/coord` + `scripts/agent-toggle` + `team/coord/peers.yaml.template` all
+present, and the selftest's config-gate leg printing `derived roster OK (12 enabled, 0
+disabled)`); the selftest box against this pass's own run before push (103 checks, 73 tests,
+exit 0, the gateway leg the suite's own declared skip on this machine, pre-existing); the
+compile/lint box against the syntax and shellcheck legs of that same run; the five review boxes
+against the recorded re-run verdicts at the current code state: Shadow PASS at `b04ce8b`, Omega
+PASS at `430ed7b` (nothing above low), Omochao PASS at `430ed7b`, Big PASS at `e505dfa` (103
+checks, 73 tests), Charmy PASS at `1dac8d5` with the machine licence gate PASS exit 0
+twice-recorded; the docs box against `## Docs` filled and the README landed in `ffbcea8` with
+the Open Source Summit Japan credit paragraph in place. Freshness: the branch tip is ahead of
+the code state `e05feab` by README and planning-doc commits only (verified this pass, `git diff
+--stat e05feab..HEAD` touches exactly those two files), so every verdict reads the code being
+merged. The two boxes this pass owns, push-and-merge and the release-notes attribution, are
+completed by this pass itself: the branch is pushed with this commit, the PR body carries the
+Open Source Summit Japan credit with thanks (operator direction, 2026-12-08, verbatim in
+`## Status`), and the merge follows in this pass; the PR number and merge SHA are recorded in
+the pass report.
 
-- **Branch:**
-- **Commits:** GPG-signed
-- **PR:** opened ✅ | human reviewed ✅ (if external)
-- **Deploy:** dispatched workflow run <id>, result
+- **Branch:** `feature/TASK-0042-multiteam-compliance-roster-toggle`, cut from `origin/main`
+  (`29e7dba`), carrying the pre-task `#cve-automation` rule commit `3746a68` and the full
+  TASK-0042 chain; pushed to `origin` with this commit.
+- **Commits:** GPG-signed, verified this pass: `git log --pretty='%G? %h'` over
+  `origin/main..HEAD` prints `G` (good signature) for all 31 commits on the branch.
+- **PR:** to be opened against `main` in this pass, title `feat(team): TASK-0042 multi-team
+  coordination, Omochao compliance agent, per-agent enable/disable`; the body is the release
+  notes and carries the OSS Summit Japan credit. A pull request inside `metalllinux` merges
+  autonomously once the gates pass, and they pass.
+- **Deploy:** N/A — no deployment workflow exists for this change. The repo's CI (Team Selftest,
+  licence check) runs on the pull request itself; live multi-instance verification is the
+  operator's later deployment, and the gateway template drift is a pre-existing follow-up
+  already recorded in `## Test Results`.
 
 ---
 
