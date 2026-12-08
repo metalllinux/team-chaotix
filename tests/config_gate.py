@@ -175,17 +175,30 @@ def main() -> None:
              % " → ".join(a.capitalize() for a in expected_chain))
     if "## License (Charmy)" not in agents_md:
         fail("AGENTS.md: the doc contract must list ## License (Charmy)")
+    # State-independent like the License section: the compliance section
+    # exists in the doc contract regardless of whether the agent that
+    # owns it is enabled.
+    if "## Compliance (Omochao)" not in agents_md:
+        fail("AGENTS.md: the doc contract must list ## Compliance (Omochao)")
     if re.search(r"fl" "icky", agents_md, re.I):
         fail("AGENTS.md: must not reference the retired licence agent")
     print("config-gate: AGENTS.md chain and doc contract OK")
 
-    # The planning template must carry the consolidated section in order.
-    # The section is state-independent (like the License section): it
-    # exists in the template regardless of whether the agent that owns
-    # it is enabled, so these checks stay static.
+    # The planning template must carry the consolidated sections in
+    # order. The sections are state-independent (like the License
+    # section): they exist in the template regardless of whether the
+    # agent that owns each is enabled, so a disabled agent's section
+    # stays placeholder and nobody fills it.
     tpl = (root / "planning" / "templates" / "planning-doc.md").read_text()
     if "## License (Charmy)" not in tpl:
         fail("planning template: ## License (Charmy) section missing")
+    if "## Compliance (Omochao)" not in tpl:
+        fail("planning template: ## Compliance (Omochao) section missing")
+    order = [tpl.find(h) for h in
+             ("## Security", "## Compliance (Omochao)", "## License (Charmy)")]
+    if -1 in order or order != sorted(order):
+        fail("planning template: ## Compliance (Omochao) must sit between "
+             "## Security and ## License (Charmy)")
     if re.search(r"fl" "icky", tpl, re.I):
         fail("planning template: must not reference the retired licence agent")
     print("config-gate: planning template OK")

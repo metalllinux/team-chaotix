@@ -1,7 +1,7 @@
 # AGENTS.md — shared operating rules for Team Chaotix
 
 Auto-loaded by opencode for every agent (globbed up from the working directory). These rules are
-binding on all eleven agents. Agent-specific instructions live in `.opencode/agents/`.
+binding on all twelve agents. Agent-specific instructions live in `.opencode/agents/`.
 
 ---
 
@@ -73,6 +73,7 @@ Every planning doc has this exact section order:
 ## Implementation         (Tails)
 ## Review                 (Shadow)
 ## Security               (Omega)
+## Compliance (Omochao)   (Omochao)
 ## License (Charmy)       (Charmy)
 ## Test Results           (Big)
 ## Docs                   (Vector)
@@ -108,15 +109,18 @@ the command that produced it. If you did not verify something, say so explicitly
 
 - **`Robotnik` is the only agent that delegates.** The project config sets `subagent_depth: 1`
   (v2.0.18 omits it as a legacy setting; kept for compatibility). The guarantee that actually
-  binds is `task` permissions: only robotnik has task allows, all ten workers have `task: deny`.
+  binds is `task` permissions: only robotnik has task allows, all eleven workers have `task: deny`.
 - **The model endpoint runs `--parallel 1`: one inference slot, one agent at a time.** All
   dispatch is strictly sequential. `Robotnik` issues **one task call, waits for it to complete,
   then issues the next**. Issuing several task calls in a single message queues them against the
   single slot, wastes context, and risks timeouts.
 - The review chain is independent, so its internal order is free, but it still runs one at a
-  time in a fixed sequence: `Shadow` → `Omega` → `Big` → `Charmy`.
-- The cycle is a single chain: `Amy` → `Tails` → `Shadow` → `Omega` → `Big` → `Charmy`
+  time in a fixed sequence: `Shadow` → `Omega` → `Omochao` → `Big` → `Charmy`.
+- The cycle is a single chain: `Amy` → `Tails` → `Shadow` → `Omega` → `Omochao` → `Big` → `Charmy`
   → `Tails` fixes → `Vector` → `Knuckles`.
+- A reviewer the operator disabled (`scripts/agent-toggle`, section 18) is absent from the
+  chain and is skipped without comment; the config gate holds the AGENTS.md chain line to the
+  enabled chain.
 - Keep briefs to subagents short. Point at the planning doc; do not restate it.
 
 ---
@@ -259,7 +263,7 @@ be handled autonomously.
 
 ## 9. License compliance
 
-Licence work is owned by `Charmy (License)`, fourth in the review chain (last); it is her whole
+Licence work is owned by `Charmy (License)`, fifth in the review chain (last); it is her whole
 job. She runs the machine gate (`scripts/licence-check`, scanner and house policy in
 `team/licenses/`) and verifies two things, always against the **upstream source repository** at
 the ref actually used:
@@ -275,10 +279,20 @@ evidence, not a lawyer; legal conclusions go in `## License (Charmy)` with the u
 ref cited. The gate runs in CI (`Licence Check` workflow) and on this repo in every
 `tests/selftest.sh`.
 
-`Charmy` is fourth in the chain (last) and owns the consolidated `## License (Charmy)` section,
+`Charmy` is fifth in the chain (last) and owns the consolidated `## License (Charmy)` section,
 which carries both the licence review of the change and the machine-gate audit; `Omega` flags
 license signals as security findings (vector `license`). Never distribute
 code under incompatible licenses. GPL-2.0 code remains GPL-2.0.
+
+Compliance work is owned by `Omochao (Compliance)`, third in the review chain (after `Omega`,
+before `Big`) while enabled. Every task passes through the compliance stage while the agent is
+enabled: the change is assessed against the frameworks the task names (PCI DSS, HIPAA, SOC 2,
+GDPR, ISO 27001, and whichever others apply), findings land in `## Compliance (Omochao)` with
+the control cited, and the stage is fail-closed like the rest of the chain. Omochao keeps the
+data inventory of what regulated data the change touches, moves, stores, or logs, and never
+grants or waives a compliance exception; that stays the operator's. When the operator disables
+the agent (`scripts/agent-toggle`, section 18), the stage is absent from the chain, its gate
+condition is waived, and its doc section stays template placeholder.
 
 ---
 
@@ -494,7 +508,7 @@ The team's own machinery, as a python package in the repo. Dependencies are decl
 pytest). Recorded in `planning/docs/TASK-0037-team-platform.md`.
 
 - **`team/graph/`** the cycle as a langgraph `StateGraph`: intake → plan → implement → review
-  chain (`Shadow` → `Omega` → `Big` → `Charmy`) → fix loop → docs → release →
+  chain (`Shadow` → `Omega` → `Omochao` → `Big` → `Charmy`) → fix loop → docs → release →
   archive. Runs are checkpointed per thread id (SQLite under `.runs/`, gitignored; in-memory
   when no runs dir is available) and the thread id is the A2A `contextId`. The default runner
   is one `opencode run --standalone` session per stage; tests inject a fake runner, so the
