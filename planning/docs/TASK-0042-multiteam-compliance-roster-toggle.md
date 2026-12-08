@@ -759,6 +759,92 @@ VERDICT: PASS all nine prior findings verified resolved in the code at `b04ce8b`
 
 VERDICT: FAIL two medium findings (unauthenticated peer input into the PM's decision loop and the planning doc; coordination activity instructed into committed public planning docs with no boundary), plus two low findings, all recorded above
 
+**Re-run pass (Omega, 2026-12-08, WI-9F fix round at branch tip `430ed7b`, read-only on code).** Every
+prior finding above was re-verified against the current code with this session's own tool output, not
+against the fix-round report or the Resolution lines. The originals stand as written; this block
+records the verified state and the fix round's own new findings.
+
+- **Unverified peer claims (medium, authz): verified resolved as scoped.** The data model carries
+  the `verified` flag with a False default (`team/coord/registry.py:189`, `:213`), every peer-source
+  conflict carries it out of `detect_conflicts` (`:310`), and the full production caller inventory
+  this session (rg over the whole tree) is `scripts/coord`'s `cmd_record_peer`, which never passes
+  `verified` so a CLI-recorded peer claim always lands False, and `team/coord/__init__.py`'s
+  `_exchange`, whose `verified=True` entries are this instance's own sends carrying no
+  project/paths, so they never participate in conflict detection at all (`registry.py:297` requires
+  paths). No path marks peer claim data verified without local witnessing or operator
+  corroboration; the corroborated route being library-only is Shadow's re-run nit, not duplicated
+  here. The intake protocol narrows or halts on verified facts or the operator's call only, in both
+  places it lives (`robotnik.md:122-127`, AGENTS.md section 15 at `:493-501`), and the CLI labels
+  unverified peer claims in the record-peer output (`scripts/coord:119-121`, `:130-133`). Pinned by
+  `test_peer_claims_default_unverified_and_carry_the_flag` and
+  `test_coord_cli_record_peer_reports_real_conflicts_not_itself`. The deferred-authentication
+  characterization is honest: `git diff origin/main...HEAD -- team/a2a/ team/gateway/` is empty this
+  session, so the unauthenticated surface including the `127.0.0.1` bind
+  (`team/a2a/server.py:325`, `:343`) predates this change and its authentication is genuinely a
+  deployment-protocol decision, not a fix a code round could land. One residual on the claim
+  subcommand is new finding N1 below.
+- **Public/internal boundary (medium, disclosure): verified resolved.** `robotnik.md:115-119`
+  directs a public-safe digest into `## Status` only, with peer names, peer URLs and claim text kept
+  in the machine-local registry and out of committed docs; AGENTS.md section 15 (`:485-490`) carries
+  the same boundary with the publication-is-irreversible rationale. The machine-local side holds:
+  the registry default sits inside the gitignored `.runs/` (`.gitignore:40`), the rendered peers
+  file lives outside the repository, and the committed template carries only commented
+  private-range example entries (read this session). The commit attribution in the Resolution
+  matches the history: `8a0a237` carries only `robotnik.md` and `4337586` carries AGENTS.md
+  (`git show --stat`, both this session). This is also the fix the Omochao stand-in's
+  data-minimization row rides, as that section's re-run records.
+- **Path normalization (low, input-validation): verified resolved for the spellings it names.**
+  `_norm` strips one leading `./` and casefolds (`registry.py:234-241`), `_validate_paths` refuses
+  absolute and `~`-prefixed paths at record time in both `claim` and `record_peer_activity`
+  (`:126-131`, `:141`, `:205-206`), pinned by `test_leading_dot_slash_and_case_variants_still_conflict`,
+  `test_absolute_and_home_paths_are_refused` and `test_coord_cli_refuses_absolute_paths`.
+  Interior-component spellings still escape and are new finding N2 below, a different input set
+  from Shadow's `..` nit.
+- **Toggle race (low, integrity): verified resolved.** The pre-commit porcelain re-check
+  (`scripts/agent-toggle:184-200`, called at `:360`) dies the toggle unless every line names only
+  the toggle's own paths; the commit stages exactly the on-disk touched paths with `git add --`
+  and never `-a` (`:225-230`); the restore is a snapshot of the two edited files, a plain
+  `git reset`, a move of the agent file back, and empty-parking-dir cleanup (`:235-267`), and
+  `git reset --hard` appears nowhere as a command (rg over `scripts/` and `tests/` matched only
+  docstrings and a test comment). Pinned by `test_toggle_rollback_restores_the_tree`. One
+  index-level residual is new finding N3 below.
+
+All four Resolution lines are accurate as written for what they name; none overstates. The one
+incompleteness, not an overstatement: Security 1's Resolution describes the unverified labelling
+in the record-peer output, and the claim subcommand's own output drops the label, recorded as N1
+below rather than read back into the Resolution.
+
+New findings from the fix round's own code, severity order.
+
+### `scripts/coord claim` prints peer conflicts without the verified label and directs the PM to act on them
+**Severity:** low
+**Vector:** authz
+**Where:** `scripts/coord:66-76` against `team/coord/registry.py:304-311` and `.opencode/agents/robotnik.md:112-127`
+**Attack:** A prior intake recorded a fabricated peer claim (unverified input, the exact scenario of the first pass's medium finding). At the next intake the PM runs `scripts/coord claim`, the first step-4 command; `cmd_claim`'s conflict loop drops the `verified` key that `detect_conflicts` puts in every peer-source conflict, prints `conflict with peer <name> (same project, overlapping paths: ...)` with no label, and then unconditionally prints `conflicts recorded above: narrow the claim or halt the intake (AGENTS.md section 15)`. A PM that follows the printed directive rather than the section-15 rule narrows or halts on an unverified peer claim, the exact influence the verified-flag fix exists to block.
+**Impact:** The proportionate fix for the unauthenticated-peer-input finding is bypassable at the claim subcommand's output layer: the data model and the record-peer subcommand label unverified conflicts, but the subcommand the PM runs first prints the same conflicts unlabeled with an imperative to act.
+**Fix:** Print the same `(verified)` / `(unverified peer claim)` suffix `cmd_record_peer` prints (`scripts/coord:130-133`), and qualify the closing line to act only on a verified conflict.
+**Resolution:** *(filled by `Tails`)*
+
+### Interior `./` and `//` spellings still escape the normalization and conflict with nothing
+**Severity:** low
+**Vector:** input-validation
+**Where:** `team/coord/registry.py:227-250` (`_norm`, `_paths_overlap`)
+**Attack:** Record a claim with `--paths team/./a2a` (or `team//a2a`, or `././team/a2a`, since only one leading `./` is stripped). `_norm` strips exactly one leading `./` and casefolds but never collapses an interior `.` component or a doubled slash, so `team/./a2a` and `team/a2a` neither compare equal nor prefix-contain each other in `_paths_overlap`, and `detect_conflicts` reports nothing while both sides mean the same directory. Traced this session from the two functions; the pinned tests cover the leading `./`, whole-tree and case spellings, not these.
+**Impact:** The same silent coordination failure as the first pass's normalization finding on rarer spellings: a locally recorded claim, the verified fact the protocol does narrow and halt on, misses a real conflict. Same family as Shadow's re-run nit on `..`-rooted spellings, a different input set; fixing both in one normalization pass would close the class.
+**Fix:** Collapse interior `.` components and repeated slashes inside `_norm`, and pin it alongside `test_leading_dot_slash_and_case_variants_still_conflict`.
+**Resolution:** *(filled by `Tails`)*
+
+### The failure-path `git reset` also unstages a concurrently staged operator edit
+**Severity:** nit
+**Vector:** authz (integrity race in an operator tool, the same class the first pass's toggle-race finding closed)
+**Where:** `scripts/agent-toggle:245` with the docstring claim at `:243`
+**Attack:** No attacker; the window is the toggle's own run. The tree was clean when the toggle began; mid-run the operator stages an edit to an unrelated file; the toggle then fails (red gate or failed commit) and the restore runs a bare `git reset`, which resets the whole index and unstages the operator's edit along with the toggle's own staged rename. File contents are preserved everywhere (the snapshot restore never touches files outside its two), so no work is lost; only the staged state is, and the docstring's "only unstages what this toggle staged" leans on the once-at-start clean check this fix round itself showed is not a live guarantee.
+**Impact:** An operator finds a mid-run `git add` silently unstaged. `verify_touched_only` dies on such a staged path before any commit, so no mislabelled commit can result; the exposure is the failure path only.
+**Fix:** `git reset -- <the toggle's own staged paths>`, path-scoped the same way the commit's staging already is, so the rollback leaves the index of unrelated files untouched too.
+**Resolution:** *(filled by `Tails`)*
+
+VERDICT: PASS all four prior findings verified resolved in the code at `430ed7b`, every Resolution line accurate for what it names; three new findings (two low, one nit), none above low
+
 ---
 
 ## Compliance (Omochao)
@@ -833,6 +919,62 @@ as `## Security` finding 2; no in-scope framework control is violated, and the d
 verified clean of personal, cardholder, and health data
 
 VERDICT: FAIL one low finding (publication boundary for coordination data), resolved by the same fix as Omega's disclosure finding in `## Security`
+
+**Re-run pass (Omega standing in for `Omochao`, 2026-12-08, WI-9F fix round at branch tip `430ed7b`,
+read-only on code).** Same stand-in mapping as the first pass; every claim below was re-verified
+against the current code in this session, not carried over from the fix-round report.
+
+**Data-minimization row: resolved, verified landed.** The boundary the row names is in force in
+both places the protocol lives: `robotnik.md:115-119` (intake step 4 directs a public-safe digest
+into `## Status` only, with peer names, peer URLs and claim text kept in the machine-local registry)
+and AGENTS.md section 15 at `:485-490` (the same boundary, with the publication-is-irreversible
+rationale). The machine-local side holds mechanically: the registry default sits inside the
+gitignored `.runs/` (`.gitignore:40`), the rendered peers file lives outside the repository
+(`team/coord/peers.py:33-40`), and the committed template carries only commented private-range
+example entries. The row's own note that it rides `## Security` finding 2 holds: both landed in
+`8a0a237` and `4337586` as that section's re-run verified against the commit stats.
+
+**Data inventory, re-stated from the current diff (verified, not assumed).** The complete set of
+values the change's code writes, enumerated this session:
+
+- **Registry** (machine-local, inside gitignored `.runs/`, `TEAM_COORD_DIR`-overridable): own
+  claims carry task id, project, function path strings, state, and UTC timestamps
+  (`team/coord/registry.py:143-150`); peer activity carries peer name, event, free-text summary,
+  reachable flag, the `verified` flag (the one field added since the first inventory; a boolean
+  trust marker, not personal data), UTC timestamp, and optional task id, project, paths (`:208-221`).
+- **Peers file** (machine-local, outside the repository, `TEAM_COORD_PEERS`-overridable): peer names
+  plus A2A base URLs (`team/coord/peers.py:43-67`).
+- **A2A exchange briefs**: the announce brief carries this instance's name, the task id, the
+  project, and the function paths (`team/coord/__init__.py:99-102`); the query brief carries the
+  instance name (`:113-114`). Both ride the pre-existing JSON-RPC surface, unchanged by this branch
+  (empty diff over `team/a2a/` and `team/gateway/`, this session).
+- **CLI output** (`scripts/coord`): claim details, conflict lists, peer names and summaries, and
+  unreachable-reason exception text, printed to the invoking terminal only.
+- **Committed files added by the change**: the template, agent prompts, code, tests, and this
+  planning doc; no coordination state and no machine-local data is committed by any code path. The
+  new `tests/test_cli.py` tmp clone copies committed objects only (`git clone --no-local`), so
+  machine-local state outside the repo or under `.runs/` is not cloned or exposed, and GPG signing
+  is disabled inside the clone only via clone-scoped `git config` (`tests/test_cli.py:101-119`),
+  never globally and never on the real checkout, verified in the code this session.
+
+**Personal, cardholder, or health data: still none.** Re-verified two ways: `gitleaks detect` over
+the whole 25-commit branch range (240 KB) found no leaks, and targeted sweeps for cardholder, PHI,
+personal-data and email shapes over every new file matched only the compliance agent's own role
+prose (framework descriptions in `.opencode/agents/omochao.md`). Every value is a machine, task,
+project, or agent identifier plus machine timestamps; nothing identifies a natural person.
+
+**Frameworks: still none named by the task, still not applicable.** PCI DSS (no cardholder data
+environment, per the inventory above), HIPAA (no protected health information), SOC 2 (no customer
+data; machine-local coordination state and agent configuration only), GDPR (no personal data), ISO
+27001 (no certified scope names this repository). The change remains a python/bash agent-team
+configuration change with no application data flows.
+
+**New compliance findings from the fix round: none.** The security re-run's three new findings
+(the claim-output labelling gap, the interior path spellings, the rollback unstaging) carry no
+compliance dimension beyond what `## Security` records: no regulated-data class is implicated, and
+the publication boundary this section's row rides is the one that landed.
+
+VERDICT: PASS the one open finding (publication boundary) is verified resolved in the code at `430ed7b`; the data inventory is re-stated and still clean of personal, cardholder, and health data; no in-scope framework control is violated; no new compliance finding
 
 ---
 
