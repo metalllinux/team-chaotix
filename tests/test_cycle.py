@@ -39,13 +39,19 @@ def expected_history() -> list[str]:
     """The whole cycle against the enabled tree the suite runs in: every
     stage whose agent is enabled, reviewers in chain order. Derived from
     ``team.roster`` so a committed disable (a shorter chain, a skipped
-    stage) passes while a broken graph wiring fails."""
-    from team.roster import enabled_review_chain
-    return [
-        "intake", "plan", "implement",
-        *["review_%s" % a for a in enabled_review_chain()],
-        "docs", "release", "archive",
-    ]
+    stage) passes while a broken graph wiring fails. The stage order is
+    the graph's own linear order (``_active_stages``): intake, plan,
+    implement, the enabled review chain, docs, release, archive."""
+    from team.roster import enabled_agents, enabled_review_chain
+    enabled = set(enabled_agents())
+    stages = (
+        ["intake", "plan", "implement"]
+        + ["review_%s" % a for a in enabled_review_chain()]
+        + ["docs", "release", "archive"]
+    )
+    # fix and halted are loop stages, not linear ones: they appear in a
+    # history only when reviews bounce, which the other tests pin.
+    return [s for s in stages if st.STAGE_AGENT[s] in enabled]
 
 
 class FakeRunner:
@@ -97,13 +103,14 @@ def test_cycle_runs_start_to_archive_with_clean_reviews(tmp_path, monkeypatch):
         runner=runner,
         thread_id="ctx-test-clean",
     )
-    assert final["stage"] == "archive"
+    assert final["stage"] == expected_history()[-1]
     assert final["halted"] is False
     assert final["attempts"] == 0
     # The whole cycle, in order, no revisits. Derived from the enabled
-    # roster (the real tree has all five reviewers enabled, so the chain
-    # runs in full; a committed disable runs the shorter chain and this
-    # assertion follows it).
+    # roster: the real tree has every agent enabled, so the cycle runs in
+    # full; a committed disable (a reviewer out of the chain, a
+    # non-reviewer's stage skipped) runs the shorter cycle and these
+    # assertions follow it.
     assert final["stage_history"] == expected_history()
     # langchain-core messages: the first message is the task brief, and
     # every stage left an AIMessage in the log.
