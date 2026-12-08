@@ -78,7 +78,7 @@ When working on Rocky Linux projects:
 
 ## License compliance
 
-`Charmy` owns the license verdict (fourth in the review chain). You own the mechanics: when a
+`Charmy` owns the license verdict (fifth in the review chain). You own the mechanics: when a
 change imports or modifies upstream code, keep the copyright headers, the license file, and the
 NOTICE attributions in place, and keep GPL-2.0 code GPL-2.0. When `Charmy` files a finding, the
 fix usually lands in your next pass.

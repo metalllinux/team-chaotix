@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""coord -- machine-local multi-team coordination CLI (Team Chaotix).
+
+Wraps team/coord (AGENTS.md section 15, TASK-0042 WI-7): claims and
+releases in the local coordination registry, announce/query exchanges
+with the configured peers over the existing A2A surface, and recording
+of incoming peer claims. The local side of every exchange is plain
+python: no model, no opencode session.
+
+An unreachable peer is a recorded observation, not an error (exit 0
+with a note). Real errors (unknown task on release, announce without a
+claim, a malformed peers file) exit non-zero.
+
+Usage:
+  scripts/coord claim <task-id> <project> <function-paths...>
+  scripts/coord release <task-id>
+  scripts/coord announce <task-id>
+  scripts/coord query
+  scripts/coord record-peer <peer> <summary> [--unreachable]
+                            [--project <project>] [--paths <path>...]
+  scripts/coord peers
+
+Examples:
+  scripts/coord claim TASK-0042 metalllinux/team-chaotix team/coord scripts/coord
+  scripts/coord announce TASK-0042
+  scripts/coord query
+  scripts/coord record-peer other-instance "TASK-0050 on cjs-repo, ui/" \
+      --project cjs-repo --paths ui/
+  scripts/coord release TASK-0042
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from team.coord import (  # noqa: E402
+    CoordRegistryError,
+    active_claims,
+    announce_to_peers,
+    claim,
+    detect_conflicts,
+    load_peers,
+    peers_path,
+    query_peers,
+    record_peer_activity,
+    registry_path,
+    release,
+)
+from team.coord.peers import PeersFileError  # noqa: E402
+
+
+def die(msg: str) -> int:
+    print("coord: %s" % msg, file=sys.stderr)
+    return 1
+
+
+def cmd_claim(args) -> int:
+    entry = claim(args.task_id, args.project, args.paths)
+    print("claimed %s on %s over: %s" % (entry["task"], entry["project"],
+                                         ", ".join(entry["paths"])))
+    conflicts = detect_conflicts(args.task_id, args.project, args.paths)
+    for c in conflicts:
+        who = ("task %s" % c["task"]) if c["source"] == "claim" \
+            else ("peer %s" % c["peer"])
+        print("conflict with %s (same project, overlapping paths: %s)"
+              % (who, ", ".join(c["overlap"])))
+    if not conflicts:
+        print("no conflicts in the local registry")
+    else:
+        print("conflicts recorded above: narrow the claim or halt the "
+              "intake (AGENTS.md section 15)")
+    return 0
+
+
+def cmd_release(args) -> int:
+    entry = release(args.task_id)
+    print("released %s (%s)" % (entry["task"], entry["state"]))
+    return 0
+
+
+def _print_exchanges(entries) -> int:
+    for e in entries:
+        if e["reachable"]:
+            print("peer %s: %s" % (e["peer"], e["summary"]))
+        else:
+            # An unreachable peer is recorded, never blocking.
+            print("peer %s: %s (recorded, not an error)" % (e["peer"], e["summary"]))
+    if not entries:
+        print("no peers configured (%s): nothing to send"
+              % peers_path())
+    return 0
+
+
+def cmd_announce(args) -> int:
+    return _print_exchanges(announce_to_peers(args.task_id))
+
+
+def cmd_query(args) -> int:
+    return _print_exchanges(query_peers())
+
+
+def cmd_record_peer(args) -> int:
+    entry = record_peer_activity(
+        args.peer, args.summary, event="observation",
+        reachable=not args.unreachable,
+        project=args.project, paths=args.paths or None)
+    print("recorded peer %s: %s" % (entry["peer"], entry["summary"]))
+    if entry.get("project") and entry.get("paths"):
+        # The claim was just recorded, so the peer it came from is
+        # excluded from the check: a self-declared peer claim checked
+        # against itself reports a conflict that does not exist. What
+        # the check sees is everything else, notably this instance's
+        # own active claims.
+        print("unverified peer claim (the A2A surface carries no "
+              "authentication): recorded for awareness, never acted "
+              "on as authoritative")
+        conflicts = detect_conflicts("coord-record-peer", entry["project"],
+                                      entry["paths"],
+                                      exclude_peer=entry["peer"])
+        for c in conflicts:
+            if c["source"] == "claim":
+                who = "task %s" % c["task"]
+            else:
+                who = "peer %s" % c["peer"]
+                if c.get("verified"):
+                    who += " (verified)"
+                else:
+                    who += " (unverified peer claim)"
+            print("conflict with %s (same project, overlapping paths: %s)"
+                  % (who, ", ".join(c["overlap"])))
+    return 0
+
+
+def cmd_peers(args) -> int:
+    print("peers file: %s" % peers_path())
+    peers = load_peers()
+    if not peers:
+        print("no peers configured (single-team operation)")
+        return 0
+    for p in peers:
+        print("%s  %s" % (p["name"], p["url"]))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    ap = argparse.ArgumentParser(
+        prog="coord",
+        description="Machine-local multi-team coordination: claims, "
+                    "peer announce/query, and peer-activity recording.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("claim", help="claim a task in the local registry")
+    p.add_argument("task_id")
+    p.add_argument("project")
+    p.add_argument("paths", nargs="+", metavar="function-path",
+                   help="file or directory paths this claim covers")
+    p.set_defaults(fn=cmd_claim)
+
+    p = sub.add_parser("release", help="release a claimed task")
+    p.add_argument("task_id")
+    p.set_defaults(fn=cmd_release)
+
+    p = sub.add_parser("announce",
+                       help="announce this instance's claim to all peers")
+    p.add_argument("task_id")
+    p.set_defaults(fn=cmd_announce)
+
+    p = sub.add_parser("query",
+                       help="ask all peers what their teams are working on")
+    p.set_defaults(fn=cmd_query)
+
+    p = sub.add_parser("record-peer",
+                       help="record incoming peer activity or a peer claim")
+    p.add_argument("peer")
+    p.add_argument("summary")
+    p.add_argument("--unreachable", action="store_true",
+                   help="record the peer as unreachable")
+    p.add_argument("--project", default=None,
+                   help="project the peer claimed, for conflict detection")
+    p.add_argument("--paths", nargs="*", default=None, metavar="function-path",
+                   help="paths the peer claimed, for conflict detection")
+    p.set_defaults(fn=cmd_record_peer)
+
+    p = sub.add_parser("peers", help="list the configured peers")
+    p.set_defaults(fn=cmd_peers)
+
+    args = ap.parse_args(argv)
+    try:
+        return args.fn(args)
+    except (CoordRegistryError, PeersFileError) as e:
+        return die(str(e))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

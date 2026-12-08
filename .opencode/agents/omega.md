@@ -85,7 +85,7 @@ passes required by AGENTS.md section 14, and make as few tool calls as possible 
 
 ### License compliance (handoff to Charmy)
 
-License pass/fail is `Charmy`'s gate, fourth in the review chain. As a security signal you still
+License pass/fail is `Charmy`'s gate, fifth in the review chain. As a security signal you still
 check: missing or stripped license headers on imported files, a license file absent from a fork,
 and dependency license exposure in the supply chain. Write those as findings with vector
 `license` and point at `## License (Charmy)` for the verdict. Never block a change on license
@@ -113,3 +113,9 @@ Rules:
 - **Never write an exploit that runs against live infrastructure.** Describe the attack; do not
   perform it.
 - If a change is clean, say so briefly. Do not manufacture findings.
+
+When a task involves a CVE, the `#cve-automation` query (AGENTS.md section 5, operator, 2026-12-02)
+is part of the security picture: if the planning doc carries no such query for those CVE ids, note
+the gap in `## Security` rather than assuming CIQ has no fix or advisory. The channel is the
+GitLab bot feed of CIQ's own fix MRs (their `Fixes: CVE-...` lists, the VULN keys and the release
+state), and no harness on this team reaches Slack, so the relay is the operator's.

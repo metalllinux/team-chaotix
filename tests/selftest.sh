@@ -50,7 +50,8 @@ else
 fi
 
 # --- YAML parse -----------------------------------------------------------
-for f in $(find team .github planning \( -name "*.yml" -o -name "*.yaml" \) -not -path "*/node_modules/*" | sort) team/gateway/agentgateway.yaml.template; do
+for f in $(find team .github planning \( -name "*.yml" -o -name "*.yaml" \) -not -path "*/node_modules/*" | sort) \
+  team/gateway/agentgateway.yaml.template team/coord/peers.yaml.template; do
   python3 -c "import yaml,sys; yaml.safe_load(open('$f'))" || fail "yaml: $f"
   PASS
 done
@@ -93,7 +94,7 @@ CHECKS=$((CHECKS + ${TESTS:-0}))
 note "pytest OK (${TESTS:-?} tests)"
 
 # --- licence gate on this repo ---------------------------------------------
-# The repo itself must pass its own gate (Apache-2.0 root).
+# The repo itself must pass its own gate (MIT root).
 scripts/licence-check > /dev/null || fail "licence-check on this repo"
 PASS
 note "licence-check OK"

@@ -34,6 +34,8 @@ if a box cannot be verified by looking at something, rewrite it.*
 - [ ] Code compiles / linters pass
 - [ ] `Shadow`: no unresolved blockers or should-fix findings in `## Review`
 - [ ] `Omega`: no unresolved findings above `low` in `## Security`
+- [ ] `Omochao`: no unresolved findings in `## Compliance (Omochao)`, and verdict `PASS`
+      recorded in the same section
 - [ ] `Big`: all harness checks PASS, with no silently dropped checks
 - [ ] `Charmy`: no unresolved findings in `## License (Charmy)`, and gate outcome `PASS` or a
       `POLICY_EXCEPTION` recorded in the same section
@@ -120,6 +122,31 @@ the PM reads.*
 **Impact:** what they get.
 **Fix:** the specific change.
 **Resolution:** *(filled by `Tails`)*
+
+---
+
+## Compliance (Omochao)
+
+*Owner: `Omochao`. In the review chain after `Omega`, before `Big`, while enabled. Every task
+passes through this gate: the change is assessed against the compliance frameworks the task
+names (PCI DSS, HIPAA, SOC 2, GDPR, ISO 27001, and whichever others apply), findings are
+recorded here with the control cited, and the verdict is fail-closed like every other review
+stage. A disabled compliance agent (operator disable) leaves this section as template
+placeholder and waives its gate condition.*
+
+**Frameworks in scope:** PCI DSS | HIPAA | SOC 2 | GDPR | ISO 27001 | other (named by the task)
+
+**Findings**
+
+| Framework | Control | Where | Gap | Severity | Status |
+|---|---|---|---|---|---|
+| | | | | | |
+
+**Data inventory:** what personal, regulated, or cardholder data the change touches, moves,
+stores, or logs, and where it lives. "None" is a claim that gets verified, not assumed.
+
+**Verdict:** pass | findings *(fail-closed: a review that cannot be read is FAIL; Tails fixes,
+and the chain re-runs until clean)*
 
 ---
 

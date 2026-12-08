@@ -1,0 +1,27 @@
+# Team Chaotix multi-team coordination peers (TEMPLATE).
+#
+# Rendered copy: this file never runs anywhere. Copy it to the
+# machine-local rendered path and edit the copy there:
+#
+#   mkdir -p ~/.config/team-chaotix/coordination
+#   cp team/coord/peers.yaml.template \
+#      ~/.config/team-chaotix/coordination/peers.yaml
+#
+# The rendered file is machine-local and never committed (the same
+# convention as the agentgateway template, AGENTS.md section 15). The
+# loader also honors the TEAM_COORD_PEERS environment variable.
+#
+# Each entry names one peer Team Chaotix instance and its A2A base
+# URL (the peer's agentgateway A2A port, AGENTS.md section 15).
+# Coordination exchanges are ordinary A2A tasks addressed to the
+# peer's @robotnik. An absent or empty file means zero peers: this
+# instance's default single-team operation, where every peer
+# exchange is a no-op and nothing is sent anywhere.
+#
+# Shape (uncomment and edit):
+#
+#   peers:
+#     other-instance: http://192.168.1.50:4100
+#     rocky-vm-team: http://192.168.1.61:4100
+
+peers: {}
