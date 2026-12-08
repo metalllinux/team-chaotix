@@ -321,6 +321,23 @@ Cons: the wiring function gains a roster dependency
 produce that state, so the error names an operator fix rather than a code path.
 **Competing priorities:** import-time simplicity vs. call-time retargetability for tests.
 
+### Problem: how a peer answers an announce or query (D2/WI-6)
+**Option A — the sender waits for the peer's reply task to complete and parses it** · How:
+`client.wait()` on the task each exchange returns, then parse the reply text · Pros: one
+round trip, the caller holds the answer · Cons: the reply is the peer robotnik session's
+model output, so the local side would have to parse free text deterministically, and every
+exchange would block on the peer's single inference slot for minutes
+**Option B — exchanges are fire-and-forget; replies arrive as incoming A2A tasks to this
+instance's `@robotnik` and are recorded with `record-peer`** · How: `send` only, record the
+task id, the PM records the reply when it lands · Pros: no local parsing of model text, no
+blocking wait, the PM (a model session) interprets the reply where interpretation belongs ·
+Cons: awareness is eventual, one exchange later
+**Chosen:** B, which is also the plan's letter ("the local side of every exchange is plain
+python"; the reply path was already specified as incoming A2A tasks to `@robotnik`).
+`record-peer` accepts `--project`/`--paths` so a reply the PM has read can be recorded as a
+structured claim that `detect_conflicts` sees, not just prose.
+**Competing priorities:** immediacy vs. no model text crossing the local code path.
+
 **Changes**
 
 | File | What changed |
@@ -338,9 +355,18 @@ produce that state, so the error names an operator fix rather than a code path.
 | `team/graph/state.py` | `review_omochao` between `review_omega` and `review_big` in STAGES/REVIEW_STAGES/STAGE_AGENT |
 | `AGENTS.md` | twelve-agent counts, doc contract + five-chain in section 3, section-9 Charmy-fifth + compliance-ownership paragraph, section-18 roster/toggle documentation |
 | `planning/templates/planning-doc.md` | `## Compliance (Omochao)` between Security and License, DoD item |
+| `team/coord/` | new (D2/WI-6): `registry.py` (claims with state + narrowing by re-claim, releases, peer activity, conflict detection = same project + overlapping path where overlap is equality or directory prefix, atomic write tmp + `os.replace`, stdlib only), `peers.py` (rendered machine-local peers.yaml loader, absent/empty = zero peers, malformed = a real error, PyYAML), `__init__.py` (`claim`, `release`, `query_peers`, `announce_to_peers`, `record_peer_activity`, `detect_conflicts`; exchanges ride `team.a2a.client.A2AClient` as `@robotnik` tasks, 10s wire timeout, unreachable recorded never raised, zero peers no-op, no model anywhere local) |
+| `tests/test_coord.py` | new (D2/WI-6): 15 tests on tmp `TEAM_COORD_DIR`/`TEAM_COORD_PEERS` (the `TEAM_RUNS_DIR` pattern), one in-process fake A2A server as the peer (`srv.start(port=0, runner=...)`), claim/release/narrowing/idempotent release, conflict rule all three ways plus own-claim and peer-claim cases, peers loader, live query/announce, unreachable recorded, zero peers no-op; no model |
+| `scripts/coord` | new (D2/WI-7): claim (prints detected conflicts), release, announce, query, record-peer (`--unreachable`, `--project`, `--paths` for incoming peer claims), peers; unreachable peer prints as a recorded observation and exits 0, real errors (release of an unknown task, announce without a claim, malformed peers file) exit 1; shebang so the selftest syntax gate covers it |
+| `team/coord/peers.yaml.template` | new (D2/WI-7): commented example entries (name + A2A base URL), rendered-copy instructions in the header, `peers: {}` body; valid YAML |
+| `tests/selftest.sh` | the coordination template joins `team/gateway/agentgateway.yaml.template` in the YAML parse loop (D2/WI-7) |
+| `.opencode/agents/robotnik.md` | coordination steps as step 4 of "Setting up a task", before Amy is dispatched: claim, announce, query, peer activity and conflicts recorded into `## Status`; a conflict narrows the claim or halts the intake, never a question to the operator; incoming peer claims (A2A tasks to `@robotnik`) recorded via `record-peer`; zero peers leaves the flow identical to today (D2/WI-8) |
+| `AGENTS.md` | "Multi-team coordination" subsection at the end of section 15 (D2/WI-8): the rendered peers file, the `.runs/coordination/` registry, the claim/announce/query protocol as ordinary A2A tasks to the peer's `@robotnik`, the peer-side cost (one robotnik session on its single inference slot), unreachable peers recorded never blocking, and the deferred items named (model-free registry read over A2A, automatic discovery, arbitration, stale-claim reaping) |
 
 Commits (D1, one per work item, all GPG-signed on the feature branch):
 `6348ae3` WI-1, `62ebe89` WI-2, `3341432` WI-3, `ce05bce` WI-4, `5a6a5d7` WI-5.
+Commits (D2, one per work item, GPG-signed on the same branch):
+`611c7fa` WI-6, `32cb834` WI-7, `82eccbe` WI-8.
 
 **Verified beyond the plan's letter (recorded):**
 - opencode's loader does not read `.opencode/agents.disabled/`: the documented agent locations
@@ -361,6 +387,15 @@ tree restored exactly (0 porcelain changes, 0 diff against the pre-round-trip co
 commits GPG-verified · `scripts/agent-toggle disable omega --dry-run` and the four refusals
 (omochao-before-WI-3, amy, robotnik, unknown) behave as designed · commit signatures verified
 with `git verify-commit` on all five WI commits.
+
+**Checks run (D2):** selftest 82 checks, 52 tests, fully green (65/37 at the end of D1, only
+growing) · `tests/test_coord.py` 15 passed standalone before integration · `scripts/coord`
+smoke on a tmp `TEAM_COORD_DIR`: claim prints the claim and "no conflicts", query and peers
+print "no peers configured" (this Mac has no rendered peers file, the default single-team
+path), release prints "released", all exit 0 · no registry or rendered peers file in
+`git status` (registry under tmp, `.runs/` already gitignored) · `team/requirements.txt`
+untouched · no `[m]axTurns`/`[m]ax_turns` string anywhere in the D2 files (selftest gate
+green).
 
 ---
 
