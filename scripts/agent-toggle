@@ -4,20 +4,35 @@
 Disable moves the agent's markdown file from .opencode/agents/ into the
 tracked .opencode/agents.disabled/ directory with git mv, removes the
 "<name>": allow line from robotnik's task block, and rewrites the
-AGENTS.md review-chain lines (the section-3 fixed-sequence line, the
-section-3 single-chain line, and the section-18 cycle parenthetical) to
-the enabled chain. Enable reverses all of it. While an agent is
-disabled it is absent from the roster opencode loads, the A2A card
-(generated from .opencode/agents/), the review chain, robotnik's task
-allows, and the cycle graph (built from the enabled roster); its
-planning-doc section stays template placeholder and its gate condition
-is waived.
+review-chain lines to the enabled chain: the backticked chains in
+AGENTS.md (the section-3 fixed-sequence line, the section-3 single-chain
+line, and the section-18 cycle parenthetical) and the un-backticked
+chain runs in robotnik.md's cycle diagram. Enable reverses all of it.
+While an agent is disabled it is absent from the roster opencode loads,
+the A2A card (generated from .opencode/agents/), the review chain,
+robotnik's task allows, and the cycle graph (built from the enabled
+roster); its planning-doc section stays template placeholder and its
+gate condition is waived.
 
 The state is committed, not machine-local: the config gate runs before
 the commit and a red gate aborts with nothing committed (fail-closed).
 Refuses robotnik (the only delegator), amy and tails (the cycle's
 spine), any disable that would empty the review chain, and any name
 outside the known roster.
+
+Any failure after the first mutation (a red gate, a missing chain
+string, a commit failure, Ctrl-C) restores exactly the files the toggle
+touched, so the tree never stays half-applied. There is deliberately no
+`git reset --hard` anywhere: the tree was verified clean only once, at
+the start, so a whole-tree reset could destroy a concurrent operator
+edit made mid-run. The restore unstages with a plain `git reset` (which
+never touches file contents), moves the agent file back, and rewrites
+the edited files from a snapshot taken before the first mutation; files
+the toggle never touched are never touched by the restore either. Right
+before the commit, the porcelain status is re-checked to list exactly
+the toggle's own paths, and the commit names those paths explicitly
+(never `-a`), so a concurrent edit can neither be swept into the signed
+chore commit nor be destroyed by a rollback.
 
 Usage:
   scripts/agent-toggle disable <name> [--reason "<text>"] [--dry-run]
@@ -33,6 +48,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -71,6 +87,14 @@ def run_git(args: list[str], check: bool = True) -> subprocess.CompletedProcess:
 
 def tree_is_clean() -> bool:
     return run_git(["status", "--porcelain"]).stdout.strip() == ""
+
+
+def plain_chain_str(names) -> str:
+    """The chain as robotnik.md's cycle diagram writes it: capitalized
+    names joined by real arrows, no backticks. The toggle rewrites
+    these runs too, so the delegator's own file cannot keep naming a
+    disabled reviewer (TASK-0042 fix round)."""
+    return " → ".join(n.capitalize() for n in names)
 
 
 def chain_after(action: str, name: str) -> tuple[list[str], list[str]]:
@@ -128,34 +152,119 @@ def rewrite_agents_md_chains(before: list[str], after: list[str]) -> None:
     path.write_text(text.replace(old, new))
 
 
+def rewrite_robotnik_chains(before: list[str], after: list[str]) -> None:
+    """Replace the un-backticked chain runs in robotnik.md's cycle
+    diagram, which spell the same chain without backticks. The old run
+    must be present: if it is not, robotnik.md has drifted and the
+    operator fixes it before any toggle. robotnik.md is already edited
+    by the toggle for the allow line, so this keeps the delegator's own
+    file from naming a disabled reviewer."""
+    path = agents_dir(ROOT) / f"{DELEGATOR}.md"
+    text = path.read_text()
+    old, new = plain_chain_str(before), plain_chain_str(after)
+    if old not in text:
+        die(f"{DELEGATOR}.md does not carry the current enabled chain "
+            f"(%s); fix the cycle diagram before toggling" % old)
+    path.write_text(text.replace(old, new))
+
+
 def run_gate() -> None:
     env = dict(os.environ, TEAM_DIR=str(ROOT))
     r = subprocess.run([sys.executable, str(ROOT / "tests" / "config_gate.py")],
                        env=env, cwd=str(ROOT), capture_output=True, text=True)
     if r.returncode != 0:
-        # Fail closed: the tree started clean, so reset restores it
-        # exactly. Nothing is committed.
-        run_git(["reset", "--hard", "HEAD"])
+        # Fail closed. The caller's mutation wrapper performs the
+        # restore (snapshot of the touched files, never a whole-tree
+        # reset), so this path only reports and exits.
         sys.stdout.write(r.stdout)
         sys.stderr.write(r.stderr)
         die("config gate failed; nothing committed, tree restored")
 
 
-def commit(action: str, name: str, reason: str | None) -> None:
+def verify_touched_only(touched: set[str]) -> None:
+    """The porcelain status must list exactly the toggle's own paths
+    right before the commit. The tree was verified clean once, at the
+    start; this closes the window where a concurrent operator edit
+    would either be swept into the signed chore commit by a `-a`
+    commit or destroyed by a rollback. Anything else in the tree dies
+    the toggle with nothing committed; the concurrent edit itself is
+    left exactly as its author left it."""
+    out = run_git(["status", "--porcelain"]).stdout
+    for ln in out.splitlines():
+        entry = ln[3:]  # after the two status columns and a space
+        names = entry.split(" -> ", 1) if " -> " in entry else [entry]
+        for n in names:
+            if n and n not in touched:
+                die("the working tree gained '%s' mid-toggle, which this "
+                    "toggle did not touch; nothing committed, the toggle's "
+                    "own files restored (your edit is untouched)" % n)
+
+
+def commit(action: str, name: str, reason: str | None,
+          touched: set[str]) -> None:
+    """Stage and commit exactly the touched paths. ``git mv`` already
+    staged both sides of the move, so ``git add`` names only the
+    touched paths that exist on disk (the moved-away path would fail
+    the add: it is in neither the index nor the worktree, and its
+    staged deletion is already there), and the commit takes the index
+    without ``-a``, which would sweep a concurrent edit into a
+    mislabelled signed commit. A concurrent edit to one of the toggle's
+    own paths is the one race this cannot close; a concurrent edit
+    anywhere else is neither staged nor committed nor touched by the
+    restore."""
     body = (
         f"{'Disables' if action == 'disable' else 'Enables'} {name}: "
         + ("moved to .opencode/agents.disabled/, removed from robotnik's "
-           "task allows, AGENTS.md review chain rewritten to the enabled "
-           "chain." if action == "disable"
+           "task allows, AGENTS.md and robotnik.md review chains "
+           "rewritten to the enabled chain." if action == "disable"
            else "moved back to .opencode/agents/, restored in robotnik's "
-                "task allows, AGENTS.md review chain rewritten to the "
-                "enabled chain.")
+                "task allows, AGENTS.md and robotnik.md review chains "
+                "rewritten to the enabled chain.")
         + f"\n\nReason: {reason if reason else 'not given'}\n"
     )
-    r = run_git(["commit", "-a", "-m", f"chore(agents): {action} {name}",
+    on_disk = [p for p in sorted(touched) if (ROOT / p).exists()]
+    add = run_git(["add", "--", *on_disk], check=False)
+    if add.returncode != 0:
+        die(f"git add failed: {add.stderr}")
+    r = run_git(["commit", "-m", f"chore(agents): {action} {name}",
                  "-m", body], check=False)
     if r.returncode != 0:
         die(f"git commit failed: {r.stderr}")
+
+
+def restore(snapshot: dict[Path, bytes], action: str,
+            enabled_file: Path, disabled_file: Path,
+            moved: bool, created_disabled_dir: bool) -> None:
+    """Undo exactly what the toggle did, on any failure after the first
+    mutation (red gate, missing chain string, commit failure, Ctrl-C).
+    Never `git reset --hard`: the tree was verified clean only once, at
+    the start, and a whole-tree reset would destroy a concurrent
+    operator edit. A plain `git reset` (mixed) only unstages what this
+    toggle staged, because the tree was clean when the toggle began."""
+    try:
+        run_git(["reset"], check=False)
+        if moved:
+            # Move the agent file back to where it started; the file's
+            # content is untouched by a toggle, only its location.
+            src = disabled_file if action == "disable" else enabled_file
+            dst = enabled_file if action == "disable" else disabled_file
+            if src.is_file():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
+        for path, data in snapshot.items():
+            path.write_bytes(data)
+        if created_disabled_dir and disabled_dir(ROOT).is_dir():
+            # Remove the parking directory the toggle created, but only
+            # if it is empty: anything else in there is not ours.
+            try:
+                disabled_dir(ROOT).rmdir()
+            except OSError:
+                pass
+    except Exception as e:  # noqa: BLE001 - report a failed restore loudly
+        print(f"agent-toggle: RESTORE FAILED ({e}); the tree may be "
+              "half-applied: run 'git status' and 'git reset' and compare "
+              "against the last commit before retrying", file=sys.stderr)
+        raise
 
 
 def toggle(action: str, name: str, reason: str | None, dry_run: bool) -> None:
@@ -192,9 +301,13 @@ def toggle(action: str, name: str, reason: str | None, dry_run: bool) -> None:
     if chain_before != chain_after_:
         steps.append(f"AGENTS.md review chain: {chain_str(chain_before)} "
                      f"-> {chain_str(chain_after_)}")
+        steps.append(f"robotnik.md cycle diagram: "
+                     f"{plain_chain_str(chain_before)} "
+                     f"-> {plain_chain_str(chain_after_)}")
     steps.append("run tests/config_gate.py (gate before commit; red aborts "
-                "with nothing committed)")
-    steps.append(f"git commit: chore(agents): {action} {name}")
+                 "with nothing committed)")
+    steps.append("verify the porcelain status lists only the toggle's "
+                 "own paths, then commit exactly those paths")
 
     if dry_run:
         print(f"agent-toggle dry run: {action} {name}")
@@ -207,22 +320,58 @@ def toggle(action: str, name: str, reason: str | None, dry_run: bool) -> None:
         die("the working tree is dirty; commit or stash nothing and start "
             "from a clean tree (a toggle is one atomic committed change)")
 
-    if action == "disable":
-        disabled_dir(ROOT).mkdir(parents=True, exist_ok=True)
-        if run_git(["mv", str(enabled_file), str(disabled_file)],
-                   check=False).returncode != 0:
-            die(f"git mv failed for {name}")
-        drop_allow_line(name)
-    else:
-        if run_git(["mv", str(disabled_file), str(enabled_file)],
-                   check=False).returncode != 0:
-            die(f"git mv failed for {name}")
-        insert_allow_line(name)
-    if chain_before != chain_after_:
-        rewrite_agents_md_chains(chain_before, chain_after_)
+    # The pre-state of exactly the files this toggle edits (the agent
+    # file only moves, never edits; the restore moves it back). This
+    # snapshot plus the tracked last commit is the whole rollback
+    # story, and it cannot touch a file the toggle did not touch.
+    snapshot = {
+        p: p.read_bytes()
+        for p in (agents_dir(ROOT) / f"{DELEGATOR}.md", ROOT / "AGENTS.md")
+        if p.is_file()
+    }
+    touched = {
+        str(p.relative_to(ROOT))
+        for p in (enabled_file, disabled_file,
+                  agents_dir(ROOT) / f"{DELEGATOR}.md", ROOT / "AGENTS.md")
+    }
+    moved = False
+    created_disabled_dir = False
+    try:
+        if action == "disable":
+            if not disabled_dir(ROOT).is_dir():
+                disabled_dir(ROOT).mkdir(parents=True)
+                created_disabled_dir = True
+            if run_git(["mv", str(enabled_file), str(disabled_file)],
+                       check=False).returncode != 0:
+                die(f"git mv failed for {name}")
+            moved = True
+            drop_allow_line(name)
+        else:
+            if run_git(["mv", str(disabled_file), str(enabled_file)],
+                       check=False).returncode != 0:
+                die(f"git mv failed for {name}")
+            moved = True
+            insert_allow_line(name)
+        if chain_before != chain_after_:
+            rewrite_agents_md_chains(chain_before, chain_after_)
+            rewrite_robotnik_chains(chain_before, chain_after_)
 
-    run_gate()
-    commit(action, name, reason)
+        run_gate()
+        verify_touched_only(touched)
+        commit(action, name, reason, touched)
+        if action == "enable" and disabled_dir(ROOT).is_dir():
+            # The parking directory may now be empty (git tracks files,
+            # not directories, so it does not remove it): drop it when
+            # it is, so a disable/enable round trip restores the tree
+            # exactly. Anything left in there is not ours to remove.
+            try:
+                disabled_dir(ROOT).rmdir()
+            except OSError:
+                pass
+    except BaseException:
+        restore(snapshot, action, enabled_file, disabled_file,
+                moved, created_disabled_dir)
+        raise
     print(f"agent-toggle: {action}d {name} "
           f"({len(chain_after_)} reviewer(s) in the chain)")
 

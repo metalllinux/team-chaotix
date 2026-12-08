@@ -476,18 +476,28 @@ Coordination is awareness only and rides the A2A surface above with no new servi
   operation.
 - **Registry** (machine-local JSON at `.runs/coordination/registry.json` inside this checkout,
   overridable with `TEAM_COORD_DIR`, never committed): this instance's claims (task id,
-  project, function/scope paths, state) and the peer activity it has observed. Claims carry a
+  project, function/scope paths, state) and the peer activity it has observed. Peer claims are
+  recorded with an unverified marker unless this instance witnessed the exchange itself or the
+  operator corroborated it; the A2A surface carries no authentication. Claims carry a
   state field the PM sets at task close.
 - **Protocol** (`team/coord/`, `scripts/coord`): at task intake the PM claims the task's
   project and function paths in the registry, announces the claim to the configured peers, and
-  queries them, recording peer activity and conflicts into the planning doc's `## Status`
-  before dispatching the planner. Every exchange is an ordinary A2A task addressed to the
-  peer's `@robotnik` over the JSON-RPC surface above, and costs the peer one robotnik session
-  on its single inference slot; the local side of every exchange is plain python with no model
-  call. An unreachable or unconfigured peer is recorded in the registry and never blocks a
-  task. Incoming peer claims reach this instance as A2A tasks to its own `@robotnik` and are
-  recorded with `scripts/coord record-peer`. A conflict is same project plus overlapping
-  function paths; the PM narrows the claim to the non-overlapping remainder or halts that
+  queries them, recording the coordination outcome into the planning doc's `## Status` **as a
+  public-safe digest only** (claimed, announced, queried, conflicts found or none, narrowed or
+  halted) before dispatching the planner. Peer names, peer URLs, and the peer's own claim text
+  are internal identifiers: they stay in the machine-local registry and never enter a committed
+  planning doc, because planning docs are published and what lands in them is published for
+  good. Every exchange is an ordinary A2A task addressed to the peer's `@robotnik` over the
+  JSON-RPC surface above, and costs the peer one robotnik session on its single inference
+  slot; the local side of every exchange is plain python with no model call. An unreachable or
+  unconfigured peer is recorded in the registry and never blocks a task. Incoming peer claims
+  reach this instance as A2A tasks to its own `@robotnik` and are recorded with
+  `scripts/coord record-peer`; the A2A surface carries no authentication, so a peer's
+  self-declared claim is unverified input (marked as such in the registry): it is recorded and
+  surfaced in the digest, and the PM never narrows or halts an intake on an unverified peer
+  claim alone — narrowing or halting happens on verified facts (a locally recorded claim) or
+  the operator's call. A conflict is same project plus overlapping function paths; on a
+  verified conflict the PM narrows the claim to the non-overlapping remainder or halts that
   intake, recording it for the operator.
 - **Deferred, named not planned:** a model-free registry read over A2A (for when exchange
   volume justifies it), automatic peer discovery, arbitration beyond recording, and
@@ -577,14 +587,19 @@ tracked `.opencode/agents.disabled/` directory, which opencode never loads, so t
 also absent from the A2A card generated from `.opencode/agents/`), robotnik's task allows
 (the `"<name>": allow` line), the review chain if the agent is a reviewer, and the cycle
 graph (built from the enabled roster, so a disabled reviewer's stage is absent from runs).
-The AGENTS.md review-chain lines (the section-3 fixed-sequence line, the section-3
-single-chain line, and the section-18 cycle parenthetical) are rewritten to the enabled
-chain. While an agent is disabled, its planning-doc section stays template placeholder
+The review-chain lines are rewritten to the enabled chain: the AGENTS.md backticked chains
+(the section-3 fixed-sequence line, the section-3 single-chain line, and the section-18 cycle
+parenthetical) and the un-backticked chain runs in robotnik.md's cycle diagram. While an agent
+is disabled, its planning-doc section stays template placeholder
 (nobody fills it) and its gate condition is waived (the review chain runs without it). The
 state is committed, not machine-local, so the public repo, CI, the running team, and peer
 instances all see the same roster, and every disable is an auditable signed commit. The
 config gate runs before the commit and a red gate aborts with nothing committed
-(fail-closed). The script refuses robotnik (the only delegator), amy and tails (the cycle's
+(fail-closed). Any failure after the first mutation (red gate, a drifted chain string, a
+failed commit) restores exactly the files the toggle touched, so the tree never stays
+half-applied; there is deliberately no `git reset --hard`, and the commit names only the
+touched paths, so a concurrent operator edit is neither swept into the signed chore commit
+nor destroyed by a rollback. The script refuses robotnik (the only delegator), amy and tails (the cycle's
 spine), any disable that would empty the review chain, and any name outside the known
 roster. Toggles are operator actions taken between tasks: a toggle during a live
 checkpointed run reshapes the graph on resume, so a resumed thread could skip a reviewer
