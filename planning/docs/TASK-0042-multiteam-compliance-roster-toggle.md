@@ -1067,6 +1067,77 @@ code. The substance points at `PASS`; the evidence rule forbids recording it wit
 
 VERDICT: FAIL one finding (the machine gate is not runnable by this role in this harness; all substantive checks clean, so the resolution is an execution route rather than a code fix)
 
+**Re-run pass (Charmy, 2026-12-08, fix round landed, branch tip `1dac8d5`, read-only on code).**
+Every fact below was re-verified against this checkout with this session's own tool output
+(sequential-reviews rule); the fix-round report, the other re-runs' entries and the doc's
+self-description were context, not evidence. The originals above stand as written.
+
+- **Finding 2 (stale Apache-2.0 prose): verified resolved in `f902ed7`, prose only.** The commit
+  changes exactly two hunks, read this session via `git show f902ed7`: `tests/selftest.sh:97`
+  now reads "The repo itself must pass its own gate (MIT root)" (was "Apache-2.0 root"), and
+  `team/licenses/policy.yaml:32-36` now reads "This repo's own root licence is MIT (the default
+  above), not Apache-2.0" (was "Team Chaotix itself is Apache-2.0"). No scanner semantics
+  changed in that commit: the selftest's gate invocation
+  (`scripts/licence-check > /dev/null || fail "licence-check on this repo"`) is byte-identical
+  across the hunk, and the policy hunk rewords only the `when:` prose under the approved
+  Apache-2.0 entry, a field `team/licenses/core.py`'s `evaluate` never reads (it consumes `spdx`
+  ids from `approved.code`, `spdx`/`severity` from `avoid` and `hard_stop_licences`, verified
+  by reading the scanner this session; the scanner itself is untouched by the commit). The
+  whole-branch licence-path diff agrees: `git diff origin/main...HEAD -- LICENSE team/licenses/`
+  is empty except that one `f902ed7` hunk inside `policy.yaml`; the root `LICENSE` is not in the
+  diff at all.
+- **Finding 1 (the gate is not runnable by this role): the limitation stands, and the machine
+  gate has now run on the current tip.** This role's command policy still denies every
+  invocation form of `scripts/licence-check` (its allow list, read this session, reaches no
+  script execution and no interpreter; the default-deny posture was live again this session),
+  so the harness gap is unchanged and was never a code fix. The section's fail-closed clause
+  ("a gate run that cannot be read is FAIL") no longer fires, because a gate run on the
+  current tip can be read: recorded with command and exit code in `## Test Results` by Big, a
+  commit-form agent of this same chain. Verified this session that the run covers the current
+  tip: `git diff e505dfa..1dac8d5` is planning-doc-only (12 insertions in this file), so the
+  code the gate ran on at tip `e505dfa` is exactly the code at branch tip `1dac8d5`. My own
+  static reading of the gate corroborates the recorded outcome: `core.py` classifies the root
+  LICENSE (standard MIT text, "MIT License" head, `Copyright (c) 2026 Howard`, read this
+  session) as a MIT `repo_license` finding, MIT sits on `approved.code` ("The default."), and
+  the branch adds no SPDX header, package declaration or avoid-list licence anywhere, so the
+  gate's `PASS` is consistent with what the scanner accepts.
+
+**Machine gate:** PASS, exit 0, twice-recorded. Inside the re-run selftest at tip `e505dfa`
+(`PATH=<venv> bash tests/selftest.sh`, exit 0, `SELFTEST: 103 checks passed`, licence-gate leg
+line `selftest: licence-check OK`), and directly in the first pass
+(`licence-check: /Users/hvanderwal/Documents/projects/team-chaotix (PASS)`, exit 0). Evidence
+source: `## Test Results` (both entries, read this session); this role still cannot execute
+the scanner itself, which finding 1 records as a harness limitation, discharged here by the
+readable same-tip run rather than by a code change.
+
+**Substantive checks, re-verified on the full diff (`git diff origin/main...HEAD`, this
+session):** the project's own licence is MIT and appropriate — root `LICENSE` read at HEAD,
+`git log --follow -- LICENSE` shows exactly one commit (the initial commit `a1b665f`), so it
+has never changed and the branch does not touch it; `README.md` still carries no
+project-licence statement anywhere (rg this session: role and behaviour prose only) and is
+untouched by the branch (absent from the diff stat), so nothing contradicts the MIT root; no
+root `pyproject.toml`, `setup.cfg`, `package.json`, `Cargo.toml`, `NOTICE` or `COPYING` exists
+(glob this session). No third-party code is imported: `git diff origin/main...HEAD --
+team/requirements.txt` is empty, every import in the new python (`team/roster/`, `team/coord/`,
+both new CLIs, the three new test files, enumerated by rg this session) is stdlib, PyYAML,
+pytest (tests only) or this repo's own modules, and an rg sweep of every new file for SPDX
+headers, foreign copyright lines and foreign licence text matched nothing. The new code is
+original. No `tests/test_licence.py` fixture strings changed (that file is absent from the
+branch diff), so the pre-existing test-data MIT/GPL-3.0 strings stand as first recorded.
+
+**Exceptions recorded:** none, unchanged. No avoid-list licence appears in the change or in
+the repo's declarations, and no copyleft mix exists (the root is permissive MIT).
+
+**Verdict:** pass *(fail-closed discharged)* — both first-pass findings are resolved or
+discharged (finding 2 fixed prose-only in `f902ed7`; finding 1's execution gap supplied by the
+twice-recorded same-tip gate run, with this session's independent verification that the code
+at `e505dfa` and `1dac8d5` is identical and that the gate's own scanner and policy produce
+that outcome on this tree), the machine-gate outcome is PASS with its evidence source named
+per the DoD box, and every substantive check is clean: MIT root approved and untouched,
+README consistent, no third-party imports.
+
+VERDICT: PASS both first-pass findings resolved (the stale Apache-2.0 prose fixed in `f902ed7`, prose only, scanner untouched; the machine-gate execution gap discharged by the same-tip run recorded in `## Test Results`), gate outcome PASS recorded per the DoD box; no new finding
+
 ---
 
 ## Test Results
