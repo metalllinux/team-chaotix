@@ -1,13 +1,19 @@
 """The Team Chaotix task cycle as a langgraph StateGraph.
 
-This is the dispatch backbone for the team: one compiled graph models the
-cycle in AGENTS.md,
+This is the dispatch backbone for the team: one compiled graph models
+the cycle in AGENTS.md,
 
-    intake -> plan -> implement -> review chain (Shadow, Omega, Big,
-    Charmy) -> (fix loop) -> docs -> release -> archive
+    intake -> plan -> implement -> review chain (the enabled reviewers,
+    AGENTS.md section 3) -> (fix loop) -> docs -> release -> archive
 
-with the review chain running as a fixed sequential chain, exactly the way
-the single inference slot requires.
+with the review chain running as a fixed sequential chain, exactly the
+way the single inference slot requires. The chain is the enabled roster
+filtered to the review order (``team.roster``), resolved once at graph
+build time: a disabled reviewer's stage is absent from the graph, while
+``team/graph/state.py`` keeps the full stage constants (TASK-0042). A
+toggle is an operator action between tasks; a toggle during a live
+checkpointed run reshapes the graph on resume, which is a recorded
+limitation, not an engineered one.
 
 The graph never talks to a model itself. A stage's ``runner`` callable
 performs the work and returns the agent's output text. The default runner
@@ -30,6 +36,7 @@ from typing import Callable, Protocol
 
 from langgraph.graph import END, START, StateGraph
 
+from ..roster import enabled_agents
 from . import checkpoint as cp
 from . import state as st
 from .state import (
@@ -150,16 +157,33 @@ def _route_after_reviews(state: CycleState) -> str:
     return "docs"
 
 
+def _active_review_stages() -> tuple[str, ...]:
+    """REVIEW_STAGES filtered to the enabled roster, resolved once at
+    graph build time from ``team.roster`` (which honors TEAM_DIR). A
+    disabled reviewer's stage is absent from the graph; an empty chain
+    cannot be built, and ``scripts/agent-toggle`` refuses to produce
+    that state, so the error below names an operator fix."""
+    enabled = set(enabled_agents())
+    stages = tuple(s for s in REVIEW_STAGES if st.STAGE_AGENT[s] in enabled)
+    if not stages:
+        raise ValueError(
+            "the review chain is empty: no reviewer is enabled "
+            "(scripts/agent-toggle refuses this state; enable a reviewer)"
+        )
+    return stages
+
+
 def _wire(runner: CycleRunner) -> "StateGraph":
     """Build the uncompiled graph. Single source of truth for the wiring."""
     make = _node_factory(runner)
+    review_stages = _active_review_stages()
     g: StateGraph = StateGraph(CycleState)
 
     linear = (
         "intake",
         "plan",
         "implement",
-        *REVIEW_STAGES,
+        *review_stages,
         "docs",
         "release",
         "archive",
@@ -202,14 +226,14 @@ def _wire(runner: CycleRunner) -> "StateGraph":
 
     g.add_edge(START, "intake")
     for a, b in zip(linear, linear[1:]):
-        if a == REVIEW_STAGES[-1]:
+        if a == review_stages[-1]:
             continue  # the router owns the edge after the last review stage
         g.add_edge(a, b)
 
     # fix loops back to the head of the review chain.
-    g.add_edge("fix", REVIEW_STAGES[0])
+    g.add_edge("fix", review_stages[0])
 
-    g.add_conditional_edges(REVIEW_STAGES[-1], _route_after_reviews, {
+    g.add_conditional_edges(review_stages[-1], _route_after_reviews, {
         "fix": "fix",
         "halted": "halted",
         "docs": "docs",

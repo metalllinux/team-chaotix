@@ -498,8 +498,16 @@ pytest). Recorded in `planning/docs/TASK-0037-team-platform.md`.
   archive. Runs are checkpointed per thread id (SQLite under `.runs/`, gitignored; in-memory
   when no runs dir is available) and the thread id is the A2A `contextId`. The default runner
   is one `opencode run --standalone` session per stage; tests inject a fake runner, so the
-  graph is testable without a model. There are no turn caps in the cycle state;
-  `max_revisions` is a loop guard for the review chain, not a budget on turns.
+  graph is testable without a model. The review chain is the enabled roster filtered to the
+  review order (`team/roster/`), resolved at graph build time, so a disabled reviewer's stage
+  is absent from the graph while `state.py` keeps the full stage constants. There are no turn
+  caps in the cycle state; `max_revisions` is a loop guard for the review chain, not a budget
+  on turns.
+- **`team/roster/`** the roster status module (TASK-0042): which agents are enabled
+  (`.opencode/agents/`), disabled (`.opencode/agents.disabled/`), and known (the fixed
+  roster constant). Every roster consumer reads it, so the config gate, the cycle graph,
+  and `scripts/agent-toggle` cannot disagree. It honors `TEAM_DIR` the way the A2A server
+  does. stdlib only.
 - **`team/a2a/`** the A2A server and client (section 15).
 - **`team/portless/`** name-based service addressing (sections 7 and 12): a registry plus a
   Host-routed proxy with a local `*.localhost` certificate authority. The CLI is
@@ -511,9 +519,34 @@ pytest). Recorded in `planning/docs/TASK-0037-team-platform.md`.
   apply/up/down/status/selftest. Rendered config and state are machine-local, never committed.
 - **`tests/selftest.sh`** is the single test entry point, run locally before pushing and in CI
   (`Team Selftest` workflow): syntax gates, YAML/JSON parse, the no-turn-caps rule, the agent
-  config gate (`tests/config_gate.py`), pytest, and the licence gate on this repo. No model is
-  invoked. CI asserts a minimum check count, so a suite that stopped asserting cannot read as
-  green.
+  config gate (`tests/config_gate.py`, derived from the roster), pytest, and the licence gate
+  on this repo. No model is invoked. CI asserts a minimum check count, so a suite that
+  stopped asserting cannot read as green.
+
+### Agent enable/disable (`scripts/agent-toggle`)
+
+Any individual agent can be disabled and re-enabled by the operator (TASK-0042):
+`scripts/agent-toggle disable <name>` / `enable <name>`, with `--dry-run` to print the plan
+and change nothing, and `--reason "<text>"` recorded in the commit message body, because a
+disable with no recorded reason is unauditable. A disable removes the agent from four places
+in one committed change: the roster (`git mv` of `.opencode/agents/<name>.md` into the
+tracked `.opencode/agents.disabled/` directory, which opencode never loads, so the agent is
+also absent from the A2A card generated from `.opencode/agents/`), robotnik's task allows
+(the `"<name>": allow` line), the review chain if the agent is a reviewer, and the cycle
+graph (built from the enabled roster, so a disabled reviewer's stage is absent from runs).
+The AGENTS.md review-chain lines (the section-3 fixed-sequence line, the section-3
+single-chain line, and the section-18 cycle parenthetical) are rewritten to the enabled
+chain. While an agent is disabled, its planning-doc section stays template placeholder
+(nobody fills it) and its gate condition is waived (the review chain runs without it). The
+state is committed, not machine-local, so the public repo, CI, the running team, and peer
+instances all see the same roster, and every disable is an auditable signed commit. The
+config gate runs before the commit and a red gate aborts with nothing committed
+(fail-closed). The script refuses robotnik (the only delegator), amy and tails (the cycle's
+spine), any disable that would empty the review chain, and any name outside the known
+roster. Toggles are operator actions taken between tasks: a toggle during a live
+checkpointed run reshapes the graph on resume, so a resumed thread could skip a reviewer
+that was enabled when the run started. That is a recorded limitation, not an engineered
+one.
 
 ---
 

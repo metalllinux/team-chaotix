@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""agent-toggle -- enable or disable one team agent (operator tool).
+
+Disable moves the agent's markdown file from .opencode/agents/ into the
+tracked .opencode/agents.disabled/ directory with git mv, removes the
+"<name>": allow line from robotnik's task block, and rewrites the
+AGENTS.md review-chain lines (the section-3 fixed-sequence line, the
+section-3 single-chain line, and the section-18 cycle parenthetical) to
+the enabled chain. Enable reverses all of it. While an agent is
+disabled it is absent from the roster opencode loads, the A2A card
+(generated from .opencode/agents/), the review chain, robotnik's task
+allows, and the cycle graph (built from the enabled roster); its
+planning-doc section stays template placeholder and its gate condition
+is waived.
+
+The state is committed, not machine-local: the config gate runs before
+the commit and a red gate aborts with nothing committed (fail-closed).
+Refuses robotnik (the only delegator), amy and tails (the cycle's
+spine), any disable that would empty the review chain, and any name
+outside the known roster.
+
+Usage:
+  scripts/agent-toggle disable <name> [--reason "<text>"] [--dry-run]
+  scripts/agent-toggle enable  <name> [--reason "<text>"] [--dry-run]
+
+--dry-run prints the plan and changes nothing. --reason lands in the
+commit message body; a disable with no recorded reason is unauditable,
+so pass one.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from team.roster import (  # noqa: E402
+    CYCLE_SPINE,
+    DELEGATOR,
+    KNOWN_ROSTER,
+    REVIEW_CHAIN,
+    agents_dir,
+    chain_str,
+    disabled_dir,
+    enabled_review_chain,
+)
+
+# robotnik's task block lists allows in cycle order; an enable re-inserts
+# the line at the position that keeps that order.
+WORKER_ORDER: tuple[str, ...] = (
+    "amy", "tails", "shadow", "omega", "omochao", "big", "charmy",
+    "vector", "sonic", "knuckles", "espio",
+)
+
+
+def die(msg: str) -> None:
+    print(f"agent-toggle: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def run_git(args: list[str], check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True,
+                          text=True, check=check)
+
+
+def tree_is_clean() -> bool:
+    return run_git(["status", "--porcelain"]).stdout.strip() == ""
+
+
+def chain_after(action: str, name: str) -> tuple[list[str], list[str]]:
+    """The review chain before and after the toggle, in fixed order. A
+    non-reviewer toggle leaves the chain unchanged."""
+    before = enabled_review_chain(ROOT)
+    if name not in REVIEW_CHAIN:
+        return before, before
+    if action == "disable":
+        after = [a for a in before if a != name]
+    else:
+        after = [a for a in REVIEW_CHAIN if a == name or a in before]
+    return before, after
+
+
+def drop_allow_line(name: str) -> None:
+    robotnik = agents_dir(ROOT) / f"{DELEGATOR}.md"
+    lines = [ln for ln in robotnik.read_text().splitlines(True)
+             if f'"{name}": allow' not in ln]
+    robotnik.write_text("".join(lines))
+
+
+def insert_allow_line(name: str) -> None:
+    """Re-insert the allow line at the position that keeps the task
+    block's cycle order (WORKER_ORDER); with no later worker listed,
+    after the last allow line that is there."""
+    robotnik = agents_dir(ROOT) / f"{DELEGATOR}.md"
+    lines = robotnik.read_text().splitlines(True)
+    entry = f'    "{name}": allow\n'
+    allow_re = re.compile(r'^\s+"([a-z]+)":\s*allow\s*$')
+    order = WORKER_ORDER.index(name)
+    allow_lines = [(i, allow_re.match(ln)) for i, ln in enumerate(lines)
+                   if allow_re.match(ln)]
+    if not allow_lines:
+        die(f"{DELEGATOR}.md carries no task allow lines; fix it before enabling {name}")
+    later = [i for i, m in allow_lines
+             if m.group(1) in WORKER_ORDER
+             and WORKER_ORDER.index(m.group(1)) > order]
+    position = later[0] if later else allow_lines[-1][0] + 1
+    lines.insert(position, entry)
+    robotnik.write_text("".join(lines))
+
+
+def rewrite_agents_md_chains(before: list[str], after: list[str]) -> None:
+    """Replace the backticked chain string everywhere AGENTS.md carries
+    it (the three review-chain lines), so the enabled chain is what the
+    doc says. The old string must be present: if it is not, AGENTS.md
+    has drifted and the operator fixes it before any toggle."""
+    path = ROOT / "AGENTS.md"
+    text = path.read_text()
+    old, new = chain_str(before), chain_str(after)
+    if old not in text:
+        die("AGENTS.md does not carry the current enabled chain (%s); "
+            "fix the chain lines before toggling" % old)
+    path.write_text(text.replace(old, new))
+
+
+def run_gate() -> None:
+    env = dict(os.environ, TEAM_DIR=str(ROOT))
+    r = subprocess.run([sys.executable, str(ROOT / "tests" / "config_gate.py")],
+                       env=env, cwd=str(ROOT), capture_output=True, text=True)
+    if r.returncode != 0:
+        # Fail closed: the tree started clean, so reset restores it
+        # exactly. Nothing is committed.
+        run_git(["reset", "--hard", "HEAD"])
+        sys.stdout.write(r.stdout)
+        sys.stderr.write(r.stderr)
+        die("config gate failed; nothing committed, tree restored")
+
+
+def commit(action: str, name: str, reason: str | None) -> None:
+    body = (
+        f"{'Disables' if action == 'disable' else 'Enables'} {name}: "
+        + ("moved to .opencode/agents.disabled/, removed from robotnik's "
+           "task allows, AGENTS.md review chain rewritten to the enabled "
+           "chain." if action == "disable"
+           else "moved back to .opencode/agents/, restored in robotnik's "
+                "task allows, AGENTS.md review chain rewritten to the "
+                "enabled chain.")
+        + f"\n\nReason: {reason if reason else 'not given'}\n"
+    )
+    r = run_git(["commit", "-a", "-m", f"chore(agents): {action} {name}",
+                 "-m", body], check=False)
+    if r.returncode != 0:
+        die(f"git commit failed: {r.stderr}")
+
+
+def toggle(action: str, name: str, reason: str | None, dry_run: bool) -> None:
+    if name not in KNOWN_ROSTER:
+        die(f"'{name}' is not in the known roster")
+    if action == "disable" and (name == DELEGATOR or name in CYCLE_SPINE):
+        die(f"'{name}' cannot be disabled ({DELEGATOR} is the delegator, "
+            f"{', '.join(CYCLE_SPINE)} are the cycle's spine)")
+
+    enabled_file = agents_dir(ROOT) / f"{name}.md"
+    disabled_file = disabled_dir(ROOT) / f"{name}.md"
+    if action == "disable":
+        if not enabled_file.is_file():
+            die(f"'{name}' is not enabled"
+                + (" (it is already disabled)" if disabled_file.is_file() else ""))
+        chain_before, chain_after_ = chain_after("disable", name)
+        if not chain_after_:
+            die("disabling '%s' would empty the review chain" % name)
+        moves = [f"git mv {enabled_file.relative_to(ROOT)} "
+                 f"{disabled_file.relative_to(ROOT)}"]
+    else:
+        if not disabled_file.is_file():
+            die(f"'{name}' is not disabled"
+                + ("" if enabled_file.is_file()
+                   else " (no file in either directory)"))
+        chain_before, chain_after_ = chain_after("enable", name)
+        moves = [f"git mv {disabled_file.relative_to(ROOT)} "
+                 f"{enabled_file.relative_to(ROOT)}"]
+
+    steps = list(moves)
+    steps.append(f"robotnik task block: "
+                 + (f"remove \"{name}\": allow" if action == "disable"
+                    else f"insert \"{name}\": allow"))
+    if chain_before != chain_after_:
+        steps.append(f"AGENTS.md review chain: {chain_str(chain_before)} "
+                     f"-> {chain_str(chain_after_)}")
+    steps.append("run tests/config_gate.py (gate before commit; red aborts "
+                "with nothing committed)")
+    steps.append(f"git commit: chore(agents): {action} {name}")
+
+    if dry_run:
+        print(f"agent-toggle dry run: {action} {name}")
+        for s in steps:
+            print(f"- {s}")
+        print("Nothing changed.")
+        return
+
+    if not tree_is_clean():
+        die("the working tree is dirty; commit or stash nothing and start "
+            "from a clean tree (a toggle is one atomic committed change)")
+
+    if action == "disable":
+        disabled_dir(ROOT).mkdir(parents=True, exist_ok=True)
+        if run_git(["mv", str(enabled_file), str(disabled_file)],
+                   check=False).returncode != 0:
+            die(f"git mv failed for {name}")
+        drop_allow_line(name)
+    else:
+        if run_git(["mv", str(disabled_file), str(enabled_file)],
+                   check=False).returncode != 0:
+            die(f"git mv failed for {name}")
+        insert_allow_line(name)
+    if chain_before != chain_after_:
+        rewrite_agents_md_chains(chain_before, chain_after_)
+
+    run_gate()
+    commit(action, name, reason)
+    print(f"agent-toggle: {action}d {name} "
+          f"({len(chain_after_)} reviewer(s) in the chain)")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Enable or disable one team agent.")
+    parser.add_argument("action", choices=["enable", "disable"])
+    parser.add_argument("name", help="the agent to toggle")
+    parser.add_argument("--reason", default=None,
+                        help="recorded in the commit message body")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the plan and change nothing")
+    args = parser.parse_args()
+    toggle(args.action, args.name, args.reason, args.dry_run)
+
+
+if __name__ == "__main__":
+    main()

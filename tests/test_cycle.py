@@ -6,12 +6,19 @@ what CI runs, so the graph's behaviour is pinned without a single LLM call.
 
 from __future__ import annotations
 
-import os
+import shutil
+from pathlib import Path
 
 import pytest
 
 from team.graph import cycle, state as st
 from team.graph.cycle import run_cycle
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+#: The reviewer agents, derived from the state constants so the fake
+#: runner stays correct as the chain gains reviewers.
+REVIEWERS = {st.STAGE_AGENT[s] for s in st.REVIEW_STAGES}
 
 
 class FakeRunner:
@@ -27,7 +34,7 @@ class FakeRunner:
     def __call__(self, agent: str, task_id: str, brief: str) -> str:
         self.calls.append((agent, brief))
         out = f"[{agent}] stage done"
-        if agent in ("shadow", "omega", "big", "charmy"):
+        if agent in REVIEWERS:
             # Reviewers always end with an explicit verdict; a clean round
             # is a PASS, not silence (silence is fail-closed by design).
             if self.round < self.fail_rounds and (
@@ -138,7 +145,7 @@ def test_checkpoint_persists_under_thread_id(tmp_path, monkeypatch):
     from team.graph import checkpoint as cp
 
     graph = cycle.build_cycle_graph(runner,
-                                   checkpointer=cp.sqlite_checkpointer(tmp_path / "c.sqlite3"))
+                                    checkpointer=cp.sqlite_checkpointer(tmp_path / "c.sqlite3"))
     config = {"configurable": {"thread_id": "ctx-persist"}}
     final = graph.invoke(
         st.initial_state("TASK-0040", "planning/docs/TASK-0040-x.md"), config
@@ -148,3 +155,26 @@ def test_checkpoint_persists_under_thread_id(tmp_path, monkeypatch):
     saved = graph.get_state(config)
     assert saved.values["stage"] == "archive"
     assert saved.values["task_id"] == "TASK-0040"
+
+
+def test_disabled_reviewer_is_absent_from_the_cycle(tmp_path, monkeypatch):
+    # A reviewer parked in .opencode/agents.disabled/ is filtered out at
+    # graph build time: its stage never runs, and the chain rewires
+    # around it (TASK-0042). state.py keeps the full stage constants.
+    tree = tmp_path / "tree"
+    shutil.copytree(REPO_ROOT / ".opencode", tree / ".opencode")
+    disabled = tree / ".opencode" / "agents.disabled"
+    disabled.mkdir()
+    shutil.move(str(tree / ".opencode" / "agents" / "omega.md"),
+                str(disabled / "omega.md"))
+    monkeypatch.setenv("TEAM_DIR", str(tree))
+    monkeypatch.setenv("TEAM_RUNS_DIR", str(tmp_path))
+    runner, _ = make_runner(fail_rounds=0)
+    final = run_cycle("TASK-X", "planning/docs/TASK-X-x.md",
+                     runner=runner, thread_id="ctx-disabled-reviewer")
+    assert final["stage"] == "archive"
+    assert "review_omega" not in final["stage_history"]
+    assert "review_shadow" in final["stage_history"]
+    assert "review_big" in final["stage_history"]
+    # The router's anchor moved: the chain still ends into docs cleanly.
+    assert final["stage_history"][-1] == "archive"
