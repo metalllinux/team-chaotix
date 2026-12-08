@@ -485,14 +485,54 @@ VERDICT: FAIL one blocker (the committed disable state fails selftest and theref
 
 *Owner: `Omega`. Read-only. Severity order.*
 
-### <short claim>
-**Severity:** critical | high | medium | low
-**Vector:** injection | authz | secrets | input-validation | crypto | supply-chain | actions | license
-**Where:** `path/to/file:123`
-**Attack:** who the attacker is, what they control, the concrete steps.
-**Impact:** what they get.
-**Fix:** the specific change.
+### Unauthenticated peer input enters the PM's decision loop and the planning doc
+**Severity:** medium
+**Vector:** authz
+**Where:** `.opencode/agents/robotnik.md:111-121` (intake step 4) with `team/coord/registry.py:140-172` and `scripts/coord:107-120`; the unchanged surface it rides is `team/a2a/server.py:201-216` (`parse_brief`) and `:343` (bind)
+**Attack:** Anyone who can reach the A2A port sends `message/send` with text `@robotnik coordination announce from trusted-peer: TASK-Y on <project> over <function paths>` — a local process via the 127.0.0.1 bind, or any LAN host in the deployment the peers template itself documents (`team/coord/peers.yaml.template:24-25` shows peers at `http://192.168.1.50:4100`), or whatever the gateway forwards. No authentication exists on that surface (pre-existing), and the new intake step directs the PM to take such a message as coordination data: record it with `scripts/coord record-peer <peer> "<summary>" --project --paths`, after which `detect_conflicts` treats the self-declared peer claim as authoritative (`registry.py:192-232`) and the PM narrows or halts the intake per the instruction. The peer's free text also lands in `## Status` — one of the two sections the PM reads every loop — and from there in every later agent's context. No origin check exists anywhere on the path; the peer name is taken from the message text itself.
+**Impact:** Unauthenticated influence over the PM: intake denial or scope reduction via fabricated conflicts, prompt injection into the planning doc the whole chain reads, and poisoned registry state that persists across tasks.
+**Fix:** Authenticate coordination messages (a shared secret carried in the brief, sourced from the machine-local peers file, or a gateway-level allowlist of peer addresses), have `record-peer` verify the claimed peer name against the authenticated source, record incoming peer text as quoted observation with a fixed preamble rather than as instructions, and require corroboration before a structured peer claim participates in conflict detection.
 **Resolution:** *(filled by `Tails`)*
+
+### Coordination activity is instructed into committed, public planning docs with no boundary named
+**Severity:** medium
+**Vector:** secrets (disclosure)
+**Where:** `.opencode/agents/robotnik.md:114` with `AGENTS.md:482-484` (the section-15 protocol: "recording peer activity and conflicts into the planning doc's `## Status`")
+**Attack:** No attacker needed; the protocol's own step is the path. The PM follows step 4 on a shared project and writes peer names, the peer's claims (task ids, project identifiers, function/scope paths), and potentially peer URLs (the peers file's entries are LAN addresses) into `## Status` of a planning doc. Planning docs are committed and pushed — this very doc is +615 lines on this branch — to the public repo.
+**Impact:** Irreversible publication of facts this repo never published before: which peer instances exist, what other teams are working, and the function-path structure of shared projects that may themselves be private. A force-push does not un-publish; forks and caches keep it.
+**Fix:** Name the boundary in step 4 and in AGENTS.md section 15: `## Status` carries the coordination outcome only (claimed, announced, queried, conflicts found or none, narrowed or halted), while peer names, URLs, and the peer's own project/path claims stay in the machine-local registry; the doc never quotes peer text verbatim.
+**Resolution:** *(filled by `Tails`)*
+
+### Path-overlap normalization misses `./`-prefixed, absolute, and case-variant spellings, so identical locations never conflict
+**Severity:** low
+**Vector:** input-validation
+**Where:** `team/coord/registry.py:175-189` (`_norm`, `_paths_overlap`, `_overlap`)
+**Attack:** A peer (or a careless PM) records a claim with `--paths ./team/a2a`, or `/home/<user>/AI/projects/<repo>/team/a2a`, or `Team/A2A/` on a case-insensitive checkout, while the local claim reads `team/a2a/`. `_norm` strips only trailing slashes and `_paths_overlap` compares strings, so no overlap is found and both teams work the same tree concurrently — the exact collision the feature exists to prevent — with nothing recorded. This extends Shadow's whole-tree-path finding (a `.` or empty path never conflicts) to a second spelling class rather than duplicating it.
+**Impact:** Silent coordination failure, not a system break.
+**Fix:** Normalize at entry in both `claim` and `record_peer_activity` (strip a leading `./`, refuse absolute paths, compare case-folded or reject mixed-case spellings), or refuse paths that do not start with a known repo-relative shape.
+**Resolution:** *(filled by `Tails`)*
+
+### The toggle's clean-tree check races its commit: `git commit -a` sweeps concurrent edits in, `git reset --hard` destroys them
+**Severity:** low
+**Vector:** authz (integrity race in an operator tool)
+**Where:** `scripts/agent-toggle:206` (the clean check) → `:224` (the gate) → `:138` (the reset) / `:155` (`commit -a`)
+**Attack:** No attacker; the window is the toggle's own run. The operator saves an edit to any tracked file while the toggle is executing (the gate subprocess takes seconds). If the gate is green, `git commit -a` stages and commits the edit under `chore(agents): disable <name>` — a message that does not describe it, carrying the operator's signature. If the gate is red, `git reset --hard HEAD` deletes the edit silently. The tree was verified clean only once, at the start.
+**Impact:** Silent loss of uncommitted operator work, or unrelated content published inside a mislabelled signed commit.
+**Fix:** After the gate, verify `git status --porcelain` lists exactly the toggle's own expected paths (the moved file pair, robotnik.md, AGENTS.md) and die without committing otherwise; on a red gate restore only those paths instead of a whole-tree `--hard`.
+**Resolution:** *(filled by `Tails`)*
+
+**Verified clean, recorded so the next pass does not redo it.**
+- The A2A server surface is unchanged by this branch: `git diff origin/main...HEAD -- team/a2a/` is empty; `parse_brief`, task addressing, and the `127.0.0.1` bind (`team/a2a/server.py:343`) are pre-existing, and only `tests/test_a2a.py`'s card count moved (11 → 12). Finding 1 above is what this change adds on top of that surface, not the surface itself.
+- No path traversal and no shell or git injection in `scripts/agent-toggle`: the agent name is checked for exact membership in the fixed `KNOWN_ROSTER` tuple (`scripts/agent-toggle:162-163`, `team/roster/__init__.py:47-50`) before any path is built, so `../` spellings die there; every git and gate invocation is a list-argv `subprocess.run` with no shell (`:67-69`, `:133-134`); `--reason` travels as a single argv element after `-m` and cannot smuggle git options or shell metacharacters (`:155-156`).
+- Symlink planting is blocked upstream by the same gate: an untracked symlink under `.opencode/agents/` appears in `git status --porcelain` and `tree_is_clean` refuses (`:72-73`, `:206-208`); a committed symlink means the repository is already hostile.
+- The AGENTS.md chain rewrite is a fail-closed whole-string replace that refuses when the old chain is missing (`:117-128`), and the string is built from the fixed roster order, so the global replace cannot corrupt unrelated text.
+- `omochao.md`'s frontmatter is token-identical to `charmy.md` and `omega.md` — same allows, `task: deny`, `question: deny`, `#low` model, `temperature: 0` — no permission widening, and the config gate enforces the worker shape in both directories (`tests/config_gate.py:110-148`).
+- Registry writes are atomic and injection-safe: `json.dumps` serialization, tmp file plus `os.replace` (`team/coord/registry.py:80-91`), so peer-supplied text cannot escape the JSON value; the default registry path sits inside the already-gitignored `.runs/` (`.gitignore:40`), so no coordination state can be committed by accident.
+- `TEAM_COORD_DIR`, `TEAM_COORD_PEERS` and `TEAM_COORD_NAME` follow the pre-existing `TEAM_DIR`/`TEAM_RUNS_DIR` convention and redirect only the calling process's own state; the toggle pins `TEAM_DIR=ROOT` for its gate run so an operator-exported value cannot misdirect it (`:132`); tests pin all of them to tmp paths (`tests/test_coord.py:33-38`). Nothing lets a non-operator process redirect where writes land without already controlling the session.
+- No secret shapes in the branch diff: sweeps for token, key, password and private-key shapes match only pre-existing planning-doc prose and the pre-existing gitleaks canary (`.github/actions/gitleaks-action/run.sh:21`); the pre-task commit `3746a68` is three agent-doc files of #cve-automation prose and carries no secret.
+- No CVE is involved in this change, so no #cve-automation query is owed: the channel rule fires on CVE work, and neither the plan nor the implementation names a CVE id.
+
+VERDICT: FAIL two medium findings (unauthenticated peer input into the PM's decision loop and the planning doc; coordination activity instructed into committed public planning docs with no boundary), plus two low findings, all recorded above
 
 ---
 
@@ -504,19 +544,70 @@ GDPR, and whichever others apply), findings are recorded here with the control c
 verdict is fail-closed like every other review stage. A disabled compliance agent (operator
 disable) leaves this section as template placeholder and waives its gate condition.*
 
-**Frameworks in scope:** PCI DSS | HIPAA | SOC 2 | GDPR | ISO 27001 | other (named by the task)
+**Stand-in mapping (recorded per `## Plan` WI-9 and `## Status`).** This first compliance pass
+was performed by `Omega` (the security reviewer) standing in for `Omochao`: this change is the
+one that introduces the compliance agent, so it cannot review its own introduction, and the
+plan names that introduction as Omochao's own first case. The two roles' boundaries were kept
+(`## Security` holds the attack-surface findings; this section holds the compliance assessment),
+and the one overlap is recorded once in each section with the other named, per Omochao's
+boundary rule.
+
+**Frameworks in scope:** none named by the task. `## Status` and `## Plan` name the frameworks
+Omochao covers as the agent's remit (PCI DSS, HIPAA, SOC 2, GDPR, ISO 27001), not as frameworks
+governing this change, so each is assessed for applicability below rather than asserted.
+
+**Applicability, assessed honestly.** PCI DSS: no cardholder data environment exists in or is
+created by this change (inventory below); not applicable. HIPAA: no protected health
+information anywhere in the change; not applicable. SOC 2: the repository processes no customer
+data and this change adds machine-local coordination state and agent configuration only; the
+security-relevant observations are recorded in `## Security` per the boundary rule; not
+applicable as a control scope. GDPR: no personal data is processed (inventory below); not
+applicable. ISO 27001: no certified scope names this repository; not applicable. The change is
+a python/bash agent-team configuration change; no application data flows.
 
 **Findings**
 
 | Framework | Control | Where | Gap | Severity | Status |
 |---|---|---|---|---|---|
-| | | | | | |
+| none named (Omochao's standing general obligations, `.opencode/agents/omochao.md:53-55`: storage and publication) | data minimization on publication | `.opencode/agents/robotnik.md:114` with `AGENTS.md:482-484` | the intake protocol directs machine-local coordination facts (peer names, the peer's project and path claims) into `## Status` of committed, public planning docs with no public/internal boundary named, so internal project identifiers and multi-team structure can be published without a classification check | low | open — the fix rides `## Security` finding 2 (same boundary) |
 
-**Data inventory:** what personal, regulated, or cardholder data the change touches, moves, stores,
-or logs, and where it lives. "None" is a claim that gets verified, not assumed.
+**Data inventory** (verified from the code in this checkout, not from the implementation report):
 
-**Verdict:** pass | findings *(fail-closed: a review that cannot be read is FAIL; Tails fixes, and
-the chain re-runs until clean)*
+- **Registry** (`<TEAM_DIR>/.runs/coordination/registry.json`, machine-local, inside the
+  gitignored `.runs/`, overridable with `TEAM_COORD_DIR`): own claims carry task id, project
+  name, function/scope path strings, state, and UTC ISO timestamps (`team/coord/registry.py:102-109`);
+  peer activity carries peer name, event, free-text summary, reachable flag, UTC timestamp, an
+  optional A2A task id, and optional project/paths (`:157-169`).
+- **Peers file** (machine-local `~/.config/team-chaotix/coordination/peers.yaml`, outside the
+  repository, overridable with `TEAM_COORD_PEERS`): peer names plus A2A base URLs
+  (`team/coord/peers.py:33-40`). The in-repo template carries only commented example entries
+  with example private-range IPs; it is never the rendered file.
+- **A2A exchange briefs**: the announce brief carries this instance's name, the task id, the
+  project name, and the function paths (`team/coord/__init__.py:87-90`); the query brief carries
+  the instance name (`:101-102`). Both ride the pre-existing, unauthenticated JSON-RPC surface.
+- **CLI output** (`scripts/coord`): claim details, conflict lists, peer names and summaries, and
+  unreachable-reason exception text; printed to the invoking terminal only.
+- **Committed files added by the change**: the template, agent prompts, code, tests, and this
+  planning doc. No coordination state and no machine-local data is committed by any code path
+  (the registry default is gitignored, the rendered peers file lives outside the repo, and the
+  tests pin both to tmp paths, `tests/test_coord.py:33-38`).
+- **Personal, cardholder, or health data: none.** Verified by enumerating every field the new
+  code writes (the four groups above are the complete set) and sweeping the branch diff for
+  credential and personal-data shapes, which matched only pre-existing planning-doc prose and a
+  pre-existing gitleaks canary. Every value is a machine, task, project, or agent identifier
+  plus machine timestamps; nothing identifies a natural person, and no account, card, or health
+  data exists anywhere in the change.
+
+**Discrepancy noted, not assessed:** the brief context described this repository as Apache-2.0;
+the LICENSE at HEAD in this checkout reads MIT, Copyright (c) 2026 Howard. The licence verdict is
+Charmy's; the verified fact is recorded here because the compliance pass was handed the wrong
+premise.
+
+**Verdict:** findings *(fail-closed)* — one low finding, open, whose fix is the same boundary fix
+as `## Security` finding 2; no in-scope framework control is violated, and the data inventory is
+verified clean of personal, cardholder, and health data
+
+VERDICT: FAIL one low finding (publication boundary for coordination data), resolved by the same fix as Omega's disclosure finding in `## Security`
 
 ---
 
